@@ -164,6 +164,14 @@ function assertArcPose(item, stationRadius, rotation, scale) {
   assert.equal(pose.scale, scale);
 }
 
+function assertColumnPose(item, stationRadius, y, scale) {
+  const pose = readArcPose(item);
+  near(pose.x, -stationRadius);
+  near(pose.y, y);
+  near(pose.rotation, 0);
+  assert.equal(pose.scale, scale);
+}
+
 function beginTrackDrag(ui) {
   const start = { target: ui.track, pointerId: 1, clientY: 200 };
   ui.wheel.dispatch('pointerdown', start);
@@ -185,10 +193,9 @@ test('rebuild opens on the reference desktop arc and commits its visual station 
 
   // The 310px disc at 1192×1255 in center-fix/reference-open.json.
   const visible = ui.items.filter(({ style }) => style.visibility === 'visible' && +style.opacity > .1);
-  assert.deepEqual(visible.map((item) => Math.round(readArcPose(item).rotation * 180 / Math.PI)), [0, -17, -34, -52, -69]);
-  const rotations = [0, -.30, -.60, -.90, -1.20];
+  assert.deepEqual(visible.map((item) => readArcPose(item).rotation), [0, 0, 0, 0, 0]);
   const scales = [1, .97, .92, .86, .86];
-  visible.forEach((item, i) => assertArcPose(item, 304, rotations[i], scales[i]));
+  visible.forEach((item, i) => assertColumnPose(item, 304, i * 64, scales[i]));
   assert.deepEqual(visible.map(({ style }) => +style.opacity), [1, .86, .68, .42, .42]);
   assert.equal(visible[3].style.pointerEvents, 'auto');
   assert.equal(visible[4].style.pointerEvents, 'none', 'visible stations past the hit range stay passive');
@@ -196,27 +203,46 @@ test('rebuild opens on the reference desktop arc and commits its visual station 
   ui.setSelectedWork('work-5');
   beginTrackDrag(ui)(-19); // 19px / 76px per station = one quarter station
   near(+ui.wheel.dataset.wheelOffset, 5.25);
-  assertArcPose(ui.items[4], 304, .375, .97);
-  assertArcPose(ui.items[5], 304, .075, 1);
-  assertArcPose(ui.items[6], 304, -.225, .97);
+  assertColumnPose(ui.items[4], 304, -1.25 * 64, .97);
+  assertColumnPose(ui.items[5], 304, -.25 * 64, 1);
+  assertColumnPose(ui.items[6], 304, .75 * 64, .97);
 });
 
-test('compact radial stations keep their wider angular step, edge fade and hit limits', () => {
+test('rebuild stations keep one horizontal anchor and vertical pitch through fractional drags', () => {
+  const ui = createWheel(true, { centred: true, rebuild: true });
+  ui.open();
+  ui.setSelectedWork('work-5');
+  for (const delta of [0, -19, -27, -33, 41]) {
+    if (delta) beginTrackDrag(ui)(delta);
+    const offset = Number(ui.wheel.dataset.wheelOffset);
+    const rendered = ui.items.filter(({ style }) => style.visibility === 'visible' && /translate3d/.test(style.transform));
+    assert.ok(rendered.length >= 2, 'fractional positions render neighbouring stations');
+    const poses = rendered.map((item) => ({ index: Number(item.dataset.workId.slice(5)), ...readArcPose(item) }));
+    for (const pose of poses) {
+      near(pose.x, -304);
+      near(pose.rotation, 0);
+      near(pose.y, (pose.index - offset) * 64);
+    }
+  }
+});
+
+test('compact stations keep their wider angular step, edge fade and hit limits', () => {
   const ui = createWheel(true, { centred: true, rebuild: true, radius: 96, compact: true });
   ui.open();
-  assertArcPose(ui.items[1], 90, -.90, .97);
+  assertColumnPose(ui.items[1], 90, 60, .97);
   const edge = ui.items[2];
   assert.equal(edge.style.visibility, 'hidden');
   assert.equal(+edge.style.opacity, 0);
 
   const drag = beginTrackDrag(ui);
   drag(-38); // half a station: the second neighbour is now 1.5 stations away
-  assertArcPose(edge, 90, -1.35, .92);
+  assertColumnPose(edge, 90, 1.5 * 60, .92);
   assert.equal(edge.style.visibility, 'visible');
   near(+edge.style.opacity, .68 * .08 / .19);
   assert.equal(edge.style.pointerEvents, 'none');
   assert.equal(edge.tabIndex, -1);
   drag(-46);
+  assertColumnPose(edge, 90, (2 - Number(ui.wheel.dataset.wheelOffset)) * 60, .97);
   assert.equal(edge.style.pointerEvents, 'auto');
   assert.equal(edge.tabIndex, 0);
 });
