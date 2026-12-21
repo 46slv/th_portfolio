@@ -27,6 +27,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
                 window.lightFrames.push({at:performance.now(),offset:Number(document.querySelector('#archive-wheel').dataset.wheelOffset),
                   id:label.dataset.workId,point:document.querySelector('#map-target [data-work].is-selected')?.dataset.workId,
                   card:document.querySelector('#point-preview-title')?.textContent,
+                  cardVisible:!document.querySelector('#point-preview').hidden,
                   title:document.querySelector(`#map-target [data-work][data-work-id="${label.dataset.workId}"]`)?.dataset.tooltipTitle});
               }
             }
@@ -37,6 +38,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
         await page.locator('#start-overlay').click();
         await page.waitForFunction(()=>!document.body.classList.contains('is-blurred'));
         await page.locator('[data-wheel-toggle]').click();
+        await page.waitForTimeout(420); // open arc width/height transition settles before hit-testing
         await page.locator('#archive-wheel').focus();
         let at=0;
         for(let i=0;i<30;i++) {await page.keyboard.press('ArrowDown');at++;}
@@ -62,7 +64,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
           const data=await page.evaluate(()=>{window.lightSampling=false;return {inputs:window.lightInputs,frames:window.lightFrames};});
           assert.equal(data.inputs.length,pixels.length,name+' trusted packet count');
           assert(data.inputs.every((e,i)=>e.trusted&&e.target&&e.prevented&&e.mode===0&&e.pixels===pixels[i]),name+' trusted, normalized, consumed on track');
-          assert(data.frames.length>8 && data.frames.every(s=>s.id===s.point && s.card?.trim()===s.title?.trim()),name+' Point/Card coherent');
+          assert(data.frames.length>8 && data.frames.every(s=>s.id===s.point && !s.cardVisible),name+' Point/labels coherent with card closed');
           const tail=data.frames.slice(-7).map(s=>s.offset);
           assert(Math.max(...tail)-Math.min(...tail)<.025,name+' rests without bounce');
           const rest=tail.at(-1);

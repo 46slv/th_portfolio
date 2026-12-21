@@ -1,10 +1,7 @@
 /* Publish the skin's dimensions at the rebuild root so the page can reserve clearance. */
 body.archive-rebuild {
   --archive-rail: clamp(218px, 22vw, 306px);
-  --archive-wheel-radius: min(var(--archive-rail), 36dvh);
-}
-@media (min-width:761px) {
-  body.archive-rebuild { --archive-wheel-radius:min(34vw,36dvh,310px); }
+  --archive-wheel-radius: min(34vw, 36dvh, 310px);
 }
 
 body.archive-rebuild #archive-wheel .archive-wheel__item { transition:none; }
@@ -18,7 +15,7 @@ body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
   body.archive-rebuild #archive-wheel {
     --wheel-idle-radius: clamp(48px, 9dvh, 68px);
     --wheel-actions-top: max(-44px, calc(var(--archive-wheel-radius) + 8px - 50dvh));
-    right:var(--archive-edge); width:var(--archive-wheel-radius); height:calc(2 * var(--archive-wheel-radius));
+    right:var(--th-safe-right, 0px); width:var(--archive-wheel-radius); height:calc(2 * var(--archive-wheel-radius));
     top:50dvh; transform:translateY(-50%); bottom:auto;
   }
   body.archive-rebuild #archive-wheel::before { display:none; }

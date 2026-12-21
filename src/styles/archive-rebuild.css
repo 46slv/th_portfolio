@@ -3,7 +3,7 @@
 body.archive-rebuild {
   --archive-edge: max(12px, var(--th-safe-right));
   --archive-lane: calc(var(--archive-rail) + var(--archive-edge) + 16px);
-  --archive-graph-fit: min(93dvh, max(57vw, calc(1042px - 37.6vw)));
+  --archive-graph-fit: min(96dvh, max(57vw, calc(1042px - 37.6vw)));
   overflow: hidden;
 }
 body.archive-rebuild #archive-content,
@@ -60,7 +60,7 @@ body.archive-rebuild .main-layout > div:first-child {
     --archive-lane:var(--archive-wheel-lane);
     --archive-idle-lane:calc(var(--archive-rail) + var(--archive-edge) + 16px);
     /* At narrow widths reserve room for the open labels, not just the idle graph. */
-    --archive-camera-size:min(var(--archive-graph-fit), calc(100vw - var(--archive-idle-lane) - 12px), calc((100vw - var(--archive-wheel-lane) - 24px) / var(--archive-camera-zoom)), calc((100dvh - 12px) / var(--archive-camera-zoom)));
+    --archive-camera-size:min(var(--archive-graph-fit), calc(100vw - var(--archive-idle-lane) - 12px), calc((100vw - var(--archive-wheel-lane) - 24px) / var(--archive-camera-zoom)), calc((100dvh - 24px) / 1.02));
     --archive-camera-zoom:1.08;
     --archive-camera-x:0px;
     --archive-camera-scale:1;
@@ -106,6 +106,7 @@ body.archive-rebuild #map-target > .text-zinc-700 {
   padding:2px 5px;
 }
 body.archive-rebuild #map-lissajous { transition:filter .2s ease; }
+body.archive-rebuild.trial-has-drawer #map-target { filter:brightness(.72); }
 body.archive-rebuild.trial-has-drawer #map-lissajous { filter:brightness(.62); }
 body.archive-rebuild [data-point-float]:focus-visible { outline:2px solid #67e8ff; outline-offset:4px; }
 

@@ -87,7 +87,9 @@ async function main() {
         assert.equal(await page.locator('#trial-detail-link .line-action__word').textContent(),'Open work');
         await activate(page.locator('#trial-detail-close'),touch);
         assert(await selected.evaluate(el=>el===document.activeElement));
-        assert.equal(await page.locator('[data-wheel-work]').count(),96);
+        const mapCount=await page.locator('#map-target [data-work]').count();
+        assert.ok(mapCount>0);
+        assert.equal(await page.locator('[data-wheel-work]').count(),mapCount,'every real work has a Wheel entry');
         assert.deepEqual(errors,[]);
         console.log(`${width}px ${forcedColors}: boot/words, native focus, persistent selection, audio fallback and unboxed Wheel`);
       } finally { await context.close(); }

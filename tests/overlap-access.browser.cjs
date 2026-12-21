@@ -54,6 +54,21 @@ async function keyboardAccess(page, works, context) {
 }
 async function activateLabel(page, work, touch) {
   const label=labelFor(page,work);
+  // The portrait Browse dock presents the current station only. Reach the
+  // requested real work with its visible step controls before tapping its title.
+  const dock=await page.evaluate(()=>matchMedia('(max-width:600px) and (orientation:portrait)').matches);
+  if(dock && !(await label.isVisible())) {
+    const targetIndex=Number(await label.getAttribute('data-wheel-index'));
+    for(let i=0;i<8 && !(await label.isVisible());i++) {
+      const current=await page.locator('[data-wheel-work].is-selected').getAttribute('data-wheel-index');
+      const dir=targetIndex>Number(current)?'1':'-1';
+      const step=page.locator(`[data-wheel-step="${dir}"]`);
+      if(touch) await step.tap(); else await step.click();
+      await page.waitForTimeout(160);
+    }
+    assert(await label.isVisible(), `compact dock reaches ${work.id}`);
+    await page.waitForTimeout(200);
+  }
   await page.evaluate(()=>{window.overlapEvents=[];});
   // No focus()/Enter(), force, dispatchEvent, or hand-picked safe coordinate:
   // exercise the real label tap/click that previously selected its neighbour.

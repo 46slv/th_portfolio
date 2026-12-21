@@ -80,7 +80,9 @@ const server = http.createServer((req, res) => {
       const a = await wheel.boundingBox(), g = await graph.boundingBox();
       const portrait = width<=600 && height>width;
       assert(portrait ? g.y+g.height<=a.y+.5 : g.x+g.width<=a.x-.5, 'Wheel and graph/axis lanes are separate');
-      assert.equal(await page.locator('[data-wheel-work]').count(),96);
+      const mapCount = await page.locator('#map-target [data-work]').count();
+      assert.ok(mapCount > 0);
+      assert.equal(await page.locator('[data-wheel-work]').count(), mapCount, 'every real work has a Wheel entry');
       const id = await selected.getAttribute('data-work-id');
       await selected.click();
       const detail = page.locator('#trial-detail'), box = await detail.boundingBox();
@@ -93,7 +95,11 @@ const server = http.createServer((req, res) => {
       assert.equal(await detail.getAttribute('data-work-id'),id);
       await page.locator('#trial-detail-close').click();
       await toggle.click(); assert.equal(await outline(),'none');
-      await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+      await page.keyboard.press('Shift+Tab');
+      // A Point reached by reverse Tab opens the interactive card; dismiss it
+      // before continuing forward to the closed Wheel trigger.
+      if (await page.locator('#point-preview').isVisible()) await page.keyboard.press('Escape');
+      await page.keyboard.press('Tab');
       assert(await toggle.evaluate(el=>document.activeElement===el && getComputedStyle(el.querySelector('.archive-wheel__quiet-open')).textDecorationLine.includes('underline')));
       assert.equal(await outline(),'none','Keyboard marks the word, not a rectangle');
       assert.deepEqual(errors, []);

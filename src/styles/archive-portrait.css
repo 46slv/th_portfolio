@@ -112,10 +112,13 @@
 
   body.archive-trial.archive-rebuild .main-layout > div:first-child {
     left:50%;
-    top:calc((100dvh + var(--th-graph-top) - var(--th-graph-bottom)) / 2);
+    /* Keep the square centred on the viewport as specified, while topping and
+       bottoming out against the masthead/controls and the open dock. */
+    top:50dvh;
     width: min(
       calc(100vw - 4px - 2 * max(var(--th-safe-left), var(--th-safe-right))),
-      max(120px, calc(100dvh - var(--th-graph-top) - var(--th-graph-bottom)))
+      max(120px, calc(100dvh - 2 * var(--th-graph-top))),
+      max(120px, calc(100dvh - 2 * var(--th-graph-bottom)))
     );
   }
   body.archive-trial.archive-rebuild #map-target > .top-4.text-zinc-700 { top: 2px; }
@@ -145,9 +148,9 @@
     left: var(--th-left);
     right: var(--th-right);
     padding: 0 14px 12px;
-    border: 1px solid var(--th-rule);
-    border-radius: 6px;
-    background: var(--th-surface);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
     color: var(--th-ink);
     overflow: auto;
     overscroll-behavior: contain;
@@ -176,7 +179,6 @@
   }
   body.archive-trial.archive-rebuild #point-preview.is-caption:not([hidden]) {
     padding: 10px 14px 4px;
-    background: var(--th-surface);
     top: auto;
     bottom: var(--th-card-bottom);
     max-height: calc(100dvh - var(--th-panel-top) - var(--th-card-bottom));
@@ -195,10 +197,10 @@
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    margin: 0 0 8px;
-    min-height: 48px;
-    border-bottom: 1px solid var(--th-rule);
-    background: var(--th-surface);
+    margin: 0 0 6px;
+    min-height: 44px;
+    border-bottom: 0;
+    background: radial-gradient(ellipse 50% 100% at 50% 50%, rgba(4,12,16,.98) 0%, rgba(4,12,16,.9) 65%, transparent 100%);
   }
   body.archive-trial.archive-rebuild .trial-audio-heading h2 {
     color: var(--th-ink);
@@ -218,7 +220,7 @@
     display: grid;
     grid-template-columns: minmax(76px, 1fr) minmax(0, 2fr);
     align-items: start;
-    gap: 8px 12px;
+    gap: 6px 12px;
   }
   body.archive-trial.archive-rebuild #trial-audio #play-pause-btn { grid-area: 1 / 1; font-size: 14px; }
   body.archive-trial.archive-rebuild #trial-audio .waveform-scope { grid-area: 1 / 2; margin: 0; }
@@ -226,7 +228,7 @@
   body.archive-trial.archive-rebuild #trial-audio #waveform-scope { height: 34px; background: var(--th-control); }
   body.archive-trial.archive-rebuild #trial-audio .control-group,
   body.archive-trial.archive-rebuild #trial-audio .audio-monitor { grid-column: 1 / -1; gap: 0; }
-  body.archive-trial.archive-rebuild #trial-audio .control-label { font-size: 13px; }
+  body.archive-trial.archive-rebuild #trial-audio .control-label { font-size: 13px; line-height: 1.05; }
   body.archive-trial.archive-rebuild #trial-audio output { font-size: 13px; }
   body.archive-trial.archive-rebuild #trial-audio input[type="range"] { min-height: 44px; }
   body.archive-trial.archive-rebuild #trial-audio input[type="range"]::-webkit-slider-thumb {

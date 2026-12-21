@@ -52,6 +52,7 @@ async function setup(browser, reduce = false) {
         window.samples.push({ at:performance.now(), offset, i, id, open:!document.querySelector('#archive-wheel').classList.contains('is-collapsed'),
           point:document.querySelector('#map-target [data-work].is-selected')?.dataset.workId,
           card:document.querySelector('#point-preview-title')?.textContent,
+          cardVisible:!document.querySelector('#point-preview').hidden,
           title:document.querySelector(`#map-target [data-work][data-work-id="${id}"]`)?.dataset.tooltipTitle,
           visible:labels.filter(n => n.style.visibility === 'visible' && +getComputedStyle(n).opacity > .15).length });
       }
@@ -65,7 +66,7 @@ async function finish(run, name) {
   const {page,context} = run;
   const data = await page.evaluate(() => { window.sampling = false; return { samples:window.samples, inputs:window.inputs }; });
   assert(data.samples.length > 8, name + ' frame samples');
-  assert(data.samples.every(s => !s.open || (s.id === s.point && s.card.trim() === s.title.trim() && s.visible >= 2)), name + ' Point/Card/labels coherent');
+  assert(data.samples.every(s => !s.open || (s.id === s.point && !s.cardVisible && s.visible >= 2)), name + ' Point/labels coherent with card closed');
   assert(data.inputs.every(input => input.trusted), name + ' trusted Chrome events');
   results.push({ name, ...data });
   await context.close();

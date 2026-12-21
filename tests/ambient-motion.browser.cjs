@@ -44,7 +44,7 @@ function instrument() {
       return value;
     };
     return {
-      stopped: scene.inert, filter: getComputedStyle(scene).filter,
+      stopped: document.body.hasAttribute('data-archive-stopped'), filter: getComputedStyle(scene).filter,
       position: getComputedStyle(document.querySelector('[data-point-float]')).transform,
       year: effect('#trial-ambient'), map: hash('#map-lissajous'), wave: hash('#waveform-scope'),
       dust: hash('#archive-galaxy'), clock: probe.contexts[0]?.currentTime ?? null,
@@ -130,8 +130,8 @@ function instrument() {
         await page.waitForFunction(before=>Number(document.querySelector('#archive-wheel').dataset.wheelOffset)>before+.03,before);
         await stop.evaluate(el=>el.click());
         const held = Number((await sample()).station);
-        await page.waitForTimeout(350);
-        assert.equal(Number((await sample()).station),held,'in-flight Wheel travel and settle deadline remain held');
+        await page.waitForFunction(held=>Number(document.querySelector('#archive-wheel').dataset.wheelOffset)>held,held,{timeout:1200});
+        assert(Number((await sample()).station)>held,'Stop holds audio/ambient, not Wheel browsing');
         await stop.click();
         await page.waitForFunction(held=>Number(document.querySelector('#archive-wheel').dataset.wheelOffset)>held,held);
         await toggle.click();
@@ -143,7 +143,7 @@ function instrument() {
           document.querySelector('[data-archive-stop]').click();
         });
         await page.waitForTimeout(170);
-        assert(await page.locator('#trial-year').isVisible(),'the exit deadline and its pose are held');
+        assert(await page.locator('#trial-year').isHidden(),'drawer close remains live during Stop');
         assert((await sample()).year.some(([state])=>state==='paused'),'year travel held mid-animation');
       } else await stop.click();
       await page.waitForTimeout(100);

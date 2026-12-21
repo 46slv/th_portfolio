@@ -417,25 +417,6 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
   :global(body:not(.is-blurred)) .archive-wheel[data-centred-trial="true"] { transform: translateY(-50%); }
   .archive-wheel[data-centred-trial="true"]::before,
   .archive-wheel[data-centred-trial="true"]::after { display: none; }
-  /* Only the open rebuild: a non-interactive, ellipse-sized material behind
-     the rail. The mask reaches zero at the same right-centred ellipse used
-     by insideOpenDisc; no edge stroke, hover response or new hit surface. */
-  .archive-wheel[data-centred-trial="true"][data-clean-trial="true"]:not(.is-collapsed)::before {
-    display:block; inset:0; width:100%; height:100%; border:0; border-radius:0;
-    transform:none; box-shadow:none; z-index:-1; pointer-events:none;
-    background:radial-gradient(ellipse 100% 50% at 100% 50%,
-      rgba(226,235,237,.01375) 0%, rgba(226,235,237,.01) 70%, transparent 100%);
-    transition:none;
-  }
-  @supports ((backdrop-filter:blur(4px)) and (mask-image:radial-gradient(ellipse, black, transparent))) {
-    .archive-wheel[data-centred-trial="true"][data-clean-trial="true"]:not(.is-collapsed)::before {
-      background:rgba(226,235,237,.01125);
-      backdrop-filter:blur(4px);
-      -webkit-backdrop-filter:blur(4px);
-      -webkit-mask-image:radial-gradient(ellipse 100% 50% at 100% 50%, black 0%, black 70%, transparent 100%);
-      mask-image:radial-gradient(ellipse 100% 50% at 100% 50%, black 0%, black 70%, transparent 100%);
-    }
-  }
   .archive-wheel__trial-arc { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
   .archive-wheel__trial-arc line { stroke:#c2cbcf; stroke-width:1; vector-effect:non-scaling-stroke; }
   .archive-wheel__arc-rim { display:none; }

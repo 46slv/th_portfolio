@@ -82,10 +82,11 @@ async function main() {
             within:r.left>=b.left-1 && r.right<=b.right+1 && r.top>=b.top-1 && r.bottom<=b.bottom+1,
             hit:button.contains(document.elementFromPoint(x,y)),
             font:parseFloat(getComputedStyle(title).fontSize),
+            portraitDock:matchMedia('(max-width:600px) and (orientation:portrait)').matches,
             artist:getComputedStyle(button.querySelector('.archive-wheel__artist')).display};
         });
         assert(station.within && station.hit,'visible title stays inside its original button and owns its midpoint');
-        if (touch) assert(station.font>=11 && station.width<=station.buttonWidth && station.artist==='none','compact title/year fit the original touch lane');
+        if (touch) assert(station.font>=11 && station.width<=station.buttonWidth && (station.portraitDock ? station.artist!=='none' : station.artist==='none'),'compact title/year fit the original touch lane');
         if (evidence && touch && !fail) await page.screenshot({path:path.join(evidence,`${width}-wheel.png`)});
         if (touch) await page.touchscreen.tap(station.x,station.y);
         else await page.mouse.click(station.x,station.y);
@@ -128,7 +129,7 @@ async function main() {
             await target.focus(); await page.keyboard.press('Tab');
             assert(await cta.evaluate(n=>n===document.activeElement),'CTA remains the only card keyboard stop');
             const popupPromise=page.waitForEvent('popup'); await image.click();
-            const popup=await popupPromise; assert.equal(popup.url(),href); await popup.close();
+            const popup=await popupPromise; await popup.waitForURL(href); assert.equal(popup.url(),href); await popup.close();
             await page.bringToFront();
             await image.focus(); await page.keyboard.press('Escape');
             await card.waitFor({state:'hidden'});
@@ -139,14 +140,10 @@ async function main() {
           await activate(page.locator('[data-wheel-toggle]'));
           await page.locator('#archive-wheel').focus();
           await page.keyboard.press('ArrowDown');
-          const cardImage=page.locator('#point-preview [data-preview-thumbnail] a');
-          await cardImage.waitFor();
-          const cardHref=await cardImage.getAttribute('href');
-          const popupPromise=page.waitForEvent('popup'); await cardImage.tap();
-          const popup=await popupPromise; assert.equal(popup.url(),cardHref); await popup.close();
+          await page.waitForTimeout(150);
+          assert.equal(await page.locator('#point-preview').isVisible(),false,'Wheel browsing does not open the Point card');
+          assert.equal(await page.locator('#trial-detail').isVisible(),false,'Wheel browsing does not open Work detail');
           await activate(page.locator('[data-wheel-toggle]'));
-          await page.touchscreen.tap(3,height-72);
-          await page.locator('#point-preview').waitFor({state:'hidden'});
         }
         await activate(target);
         const detail=page.locator('#trial-detail'); await detail.waitFor({state:'visible'});
@@ -162,7 +159,7 @@ async function main() {
           assert.match(await image.getAttribute('aria-label'),/^Open work: .+/);
           assert.equal(await image.getAttribute('aria-hidden'),null);
           const popupPromise=page.waitForEvent('popup'); await activate(image);
-          const popup=await popupPromise; assert.equal(popup.url(),href); await popup.close();
+          const popup=await popupPromise; await popup.waitForURL(href); assert.equal(popup.url(),href); await popup.close();
           await page.bringToFront();
           assert.equal(await detail.locator('#trial-detail-link').getAttribute('href'),href);
           await image.focus(); await page.keyboard.press('Escape');

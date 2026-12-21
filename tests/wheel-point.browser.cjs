@@ -17,6 +17,7 @@ async function selected(page) {
 }
 async function noDrawer(page) {
   assert.equal(await page.locator('#trial-detail').isVisible(), false, 'passive browsing opens no detail');
+  assert.equal(await page.locator('#point-preview').isVisible(), false, 'passive Wheel browsing opens no Point card');
   assert.equal(await page.locator('#map-target').evaluate(el => getComputedStyle(el).filter), 'none');
 }
 async function measure(page) {
@@ -63,12 +64,17 @@ async function trackPosition(page) {
   return pos;
 }
 async function drag(page, touch) {
-  const p = await trackPosition(page);
+  const portrait=await page.evaluate(()=>matchMedia('(max-width:600px) and (orientation:portrait)').matches);
+  let p;
+  if (portrait) {
+    const box=await page.locator('[data-wheel-work].is-selected').boundingBox();
+    p={x:box.x+box.width/2,y:box.y+box.height/2};
+  } else p=await trackPosition(page);
   if (touch) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...p,id:1}]});
     for(let i=1;i<=8;i++) await cdp.send('Input.dispatchTouchEvent',{
-      type:'touchMove',touchPoints:[{x:p.x,y:p.y-76*i/8,id:1}],
+      type:'touchMove',touchPoints:[{x:p.x-(portrait?76*i/8:0),y:p.y-(portrait?0:76*i/8),id:1}],
     });
     // Keep this legacy one-station precision check a deliberate slow release.
     await page.waitForTimeout(160);
@@ -77,7 +83,7 @@ async function drag(page, touch) {
   } else {
     await page.mouse.move(p.x,p.y);
     await page.mouse.down();
-    await page.mouse.move(p.x,p.y-76,{steps:8});
+    await page.mouse.move(p.x-(portrait?76:0),p.y-(portrait?0:76),{steps:8});
     await page.waitForTimeout(160);
     await page.mouse.up();
   }
@@ -220,12 +226,20 @@ async function launchers(page, touch) {
       await toggle.click(); await settled(page);
       const geometry=await measure(page);
       assert.deepEqual(geometry.wheelOcclusions,[],`${width}: Wheel must not steal sampled Point targets`);
-      assert.equal(geometry.graph.width,geometry.graph.height);
-      assert(Math.abs(geometry.graph.x+geometry.graph.width/2-width/2)<1);
+      const portraitDock=await page.evaluate(()=>matchMedia('(max-width:600px) and (orientation:portrait)').matches);
+      assert(Math.abs(initial.x+initial.width/2-width/2)<1 && Math.abs(initial.y+initial.height/2-height/2)<1,'closed Graph is centred');
+      assert.ok(Math.abs(geometry.graph.width-geometry.graph.height)<.5,`${width}: square graph`);
       assert(Math.abs(geometry.graph.y+geometry.graph.height/2-height/2)<1);
-      assert.equal(geometry.wheel.x+geometry.wheel.width,width);
-      assert(Math.abs(geometry.wheel.y+geometry.wheel.height/2-height/2)<1);
-      assert.deepEqual(await page.locator('#map-target').boundingBox(),initial,'opening Wheel leaves Graph stable');
+      if (portraitDock) assert(Math.abs(geometry.graph.x+geometry.graph.width/2-width/2)<1);
+      if (portraitDock) {
+        assert.ok(geometry.wheel.y>=geometry.graph.y+geometry.graph.height-.5,'portrait dock and graph lanes are separate');
+      } else {
+        assert.equal(geometry.wheel.x+geometry.wheel.width,width);
+        assert(Math.abs(geometry.wheel.y+geometry.wheel.height/2-height/2)<1);
+      }
+      const openedGraph=await page.locator('#map-target').boundingBox();
+      if (portraitDock) assert.deepEqual(openedGraph,initial,'portrait Wheel leaves the Graph unchanged');
+      else assert.ok(openedGraph.width>initial.width+.5,'desktop Wheel uses the camera push-in');
       await noDrawer(page);
       assert.equal(await page.locator('#point-preview').isVisible(),false,'opening alone does not choose a card');
       const name=`${width}-${touch?'touch':'mouse'}-${motion}`;
@@ -240,8 +254,7 @@ async function launchers(page, touch) {
       assert.equal(await selected(page),entries[1]);
       const linked=page.locator('#map-target [data-work-id='+JSON.stringify(entries[1])+']');
       assert.equal(await linked.evaluate(el=>el.classList.contains('is-selected')),true);
-      assert.equal(await page.locator('#point-preview-title').textContent(),await linked.getAttribute('data-tooltip-title'));
-      assert.equal(await page.locator('#point-preview').isVisible(),true);
+      assert.equal(await page.locator('#point-preview').isVisible(),false,'keyboard Wheel browsing does not show the card');
       await page.keyboard.press('ArrowRight');
       assert.equal(await selected(page),entries[2]);
       await page.keyboard.press('ArrowUp');
@@ -255,13 +268,20 @@ async function launchers(page, touch) {
       assert.equal(await page.evaluate(()=>getComputedStyle(document.activeElement).opacity),'1');
       await page.keyboard.press('Enter');
       assert.equal(await selected(page),entries[0]);
+      assert.equal(await toggle.getAttribute('aria-expanded'),'true','keyboard step keeps the Wheel open');
+      await noDrawer(page);
       await page.locator(wheelSelector).focus();
       await drag(page,touch);
       assert.equal(await selected(page),entries[1],`${name}: real drag/swipe advances one work`);
       await noDrawer(page);
       assert.deepEqual((await measure(page)).wheelOcclusions,[],`${name}: no Point occlusion after browsing`);
       if(!touch) {
-        const p=await trackPosition(page);
+        const dock=await page.evaluate(()=>matchMedia('(max-width:600px) and (orientation:portrait)').matches);
+        let p;
+        if (dock) {
+          const box=await page.locator('[data-wheel-work].is-selected').boundingBox();
+          p={x:box.x+box.width/2,y:box.y+box.height/2};
+        } else p=await trackPosition(page);
         await page.mouse.move(p.x,p.y); await page.mouse.wheel(0,110); await settled(page);
         assert.equal(await selected(page),entries[2]);
       }
