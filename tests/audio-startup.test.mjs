@@ -14,7 +14,7 @@ const mapSource = readFileSync(new URL('../src/components/WorksMap.astro', impor
 // Only fixture ports are replaced; the engine exported to the VM below is real.
 const ports = {
   audioEngine: 'getMeterLevel getAudioVisualFrame isAudioPlaying setDelay setAudioSceneStopped setDistortion setReverb setSpeed setVolume startAudio togglePlayback',
-  filterStore: 'applyWorkFilters setTag setYear',
+  filterStore: 'applyWorkFilters setTag setTags toggleTag clearTags getTags getYear setYear',
   VisualShift: 'startVisualShift setPlaybackRate freezeVisualShift',
 };
 const bundle = await build({
@@ -118,7 +118,7 @@ function createAudioUI({ base = '/', responses = [], failDecode = false, failRes
     fetch: async (url) => { requests.push(url); const response = responses.shift(); if (response instanceof Error) throw response; return await response; },
     requestAnimationFrame: (fn) => { frames.set(++nextFrame, fn); return nextFrame; },
     cancelAnimationFrame: (id) => frames.delete(id),
-    applyWorkFilters() {}, setTag() {}, setYear() {}, subscribe() {}, setPlaybackRate() {},
+    applyWorkFilters() {}, setTag() {}, setTags() {}, toggleTag() {}, clearTags() {}, getTags() { return []; }, getYear() { return null; }, setYear() {}, subscribe() {}, setPlaybackRate() {},
     startVisualShift: () => { visualStarts += 1; },
   });
   const script = stripTypeScriptTypes(engineSource.replace(/\bexport /g, '')

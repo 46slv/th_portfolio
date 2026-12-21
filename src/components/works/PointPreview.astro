@@ -1,6 +1,12 @@
 ---
+import HudIcon from '../ui/HudIcon.astro';
 ---
+<div id="point-preview-leader" aria-hidden="true" hidden></div>
 <section id="point-preview" aria-labelledby="point-preview-title" hidden>
+  <div class="preview-instrument" aria-hidden="true">
+    <span class="preview-instrument__kind"><HudIcon name="observe" size={12} /> <span data-preview-kind>OBSERVATION</span></span>
+    <span class="preview-instrument__coord" data-preview-coord></span>
+  </div>
   <div class="caption-lead">
     <div data-preview-thumbnail class="work-thumbnail" hidden></div>
     <div class="caption-lead__text">
@@ -9,7 +15,7 @@
     </div>
   </div>
   <p data-preview-tags></p>
-  <a data-preview-link class="line-action" target="_blank" rel="noopener noreferrer"><span class="line-action__word">Open work</span></a>
+  <a data-preview-link class="line-action" target="_blank" rel="noopener noreferrer"><HudIcon name="open" size={12} /><span class="line-action__word">Open work</span></a>
 </section>
 
 <style>
@@ -21,12 +27,35 @@
   }
   :global(body.archive-rebuild) #point-preview {
     border:0; border-radius:0; box-shadow:none;
-    background:radial-gradient(ellipse 43% 42% at 50% 50%, rgba(4,12,16,.94) 0%, rgba(4,12,16,.7) 45%, transparent 100%);
-    padding:18px 20px 13px; color:#e7f5f7;
+    background:radial-gradient(ellipse 52% 52% at 40% 50%, rgba(4,12,16,.9) 0%, rgba(4,12,16,.62) 48%, transparent 100%);
+    padding:12px 18px 8px; color:#e7f5f7;
   }
   :global(body.archive-rebuild) #point-preview.is-caption {
     padding:12px 16px 8px;
     background:radial-gradient(ellipse 60% 54% at 50% 50%, rgba(4,12,16,.96) 0%, rgba(4,12,16,.82) 47%, transparent 100%);
+  }
+  :global(body.archive-rebuild) #point-preview.is-observation:not(.is-caption) {
+    border-left:1px solid rgba(134,160,167,.34);
+    padding:10px 18px 8px 16px;
+  }
+  .preview-instrument {
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:0 0 6px; margin:0 0 6px;
+    border-bottom:1px solid rgba(134,160,167,.22);
+    color:#8fa7ad; font-family:ui-monospace, Consolas, monospace; font-size:9px;
+    letter-spacing:.14em; line-height:1; text-transform:uppercase;
+  }
+  .preview-instrument__kind { display:inline-flex; align-items:center; gap:5px; color:#a9c3c8; }
+  .preview-instrument__kind :global(.hud-icon) { color:#84d9e5; }
+  .preview-instrument__coord { white-space:nowrap; color:#7d959b; font-variant-numeric:tabular-nums; }
+  :global(body.archive-rebuild) #point-preview.is-caption .preview-instrument { padding-bottom:4px; margin-bottom:4px; }
+  #point-preview-leader {
+    position:fixed; z-index:68; left:0; top:0; height:1px; width:0; pointer-events:none;
+    transform-origin:0 50%; background:linear-gradient(90deg, rgba(132,217,229,.68), rgba(134,160,167,.22));
+  }
+  #point-preview-leader[hidden] { display:none; }
+  #point-preview-leader::after {
+    content:""; position:absolute; right:0; top:-2px; width:1px; height:5px; background:rgba(160,195,201,.6);
   }
   :global(body.archive-rebuild) #point-preview.is-caption .caption-lead {
     display:flex; align-items:flex-start; gap:12px;
@@ -37,9 +66,7 @@
   }
   :global(body.archive-rebuild) #point-preview.is-caption #point-preview-title { margin:4px 0 0; }
   :global(body.archive-rebuild) #point-preview.is-caption [data-preview-tags] { margin-top:8px; }
-  :global(body.archive-rebuild) #point-preview:not([hidden]) {
-    animation:point-peek-enter 150ms ease-out both;
-  }
+  :global(body.archive-rebuild) #point-preview:not([hidden]) { animation:none; opacity:1; }
   @keyframes point-peek-enter { from { opacity:0; } to { opacity:1; } }
   @media (prefers-reduced-motion:reduce) {
     :global(body.archive-rebuild) #point-preview:not([hidden]) { animation:none; transition:none !important; }
@@ -55,10 +82,15 @@
   #point-preview-title { margin:5px 0; font-size:15px; line-height:1.3; overflow-wrap:anywhere; }
   p { margin:0; color:#aebac0; font:10px/1.5 monospace; overflow-wrap:anywhere; }
   :global(body.archive-rebuild) p { color:#b8cbd0; font-size:12px; }
+  :global(body.archive-rebuild) #point-preview [data-preview-tags] { font-family:ui-monospace, Consolas, monospace; font-size:12px; letter-spacing:.01em; color:#9fb6bc; }
   [data-preview-link] {
     display:inline-flex; min-height:44px; align-items:center; gap:6px; color:#81eaff;
     text-decoration:underline; text-underline-offset:3px; font:11px monospace;
   }
+  :global(body.archive-rebuild) [data-preview-link] .line-action__word {
+    text-transform:uppercase; letter-spacing:.16em; font-family:ui-monospace, Consolas, monospace; font-size:11px;
+  }
+  :global(body.archive-rebuild) [data-preview-link] :global(.hud-icon) { opacity:.9; }
   [data-preview-link]:focus-visible { outline:2px solid #81eaff; outline-offset:3px; }
   :global(body.archive-rebuild) [data-preview-link] { font-size:12px; }
   :global(body.archive-rebuild [data-point-float].has-point-preview) { animation-play-state:paused; }
@@ -68,11 +100,15 @@
   import { workThumbnail } from '../../lib/workThumbnail';
   import { dispatchArchiveSelection } from '../../lib/archiveSelectionBrowser';
   import { archivePortraitMedia } from '../../lib/archivePortrait';
+  import { formatCoordinate } from '../../lib/archiveHud';
 
   const card = document.querySelector<HTMLElement>('#point-preview')!;
+  const leader = document.querySelector<HTMLElement>('#point-preview-leader');
   const title = card.querySelector<HTMLElement>('h2')!;
   const meta = card.querySelector<HTMLElement>('[data-preview-meta]')!;
   const tags = card.querySelector<HTMLElement>('[data-preview-tags]')!;
+  const coord = card.querySelector<HTMLElement>('[data-preview-coord]');
+  const kind = card.querySelector<HTMLElement>('[data-preview-kind]');
   const link = card.querySelector<HTMLAnchorElement>('[data-preview-link]')!;
   const showThumbnail = workThumbnail(card.querySelector<HTMLElement>('[data-preview-thumbnail]')!);
   const points = Array.from(document.querySelectorAll<HTMLAnchorElement>('#map-target [data-point-float]'));
@@ -95,7 +131,34 @@
   };
   let placedSize: string | null = null;
   const lead = card.querySelector<HTMLElement>('.caption-lead')!;
-  const previewSize = () => `${card.offsetWidth}:${card.offsetHeight}:${lead.offsetHeight}:${tags.offsetHeight}`;
+  const previewSize = () => `${card.offsetWidth}:${card.offsetHeight}:${lead.offsetHeight}:${tags.offsetHeight}:${card.classList.contains('is-caption')}`;
+
+  function placeLeader() {
+    if (!leader) return;
+    if (!origin || !anchor || card.hidden || portrait?.matches || card.classList.contains('is-caption')) {
+      leader.hidden = true;
+      return;
+    }
+    const box = card.getBoundingClientRect();
+    const ax = anchor.left + anchor.width / 2;
+    const ay = anchor.top + anchor.height / 2;
+    const tx = Math.max(box.left + 4, Math.min(ax, box.right - 4));
+    const ty = Math.max(box.top + 4, Math.min(ay, box.bottom - 4));
+    const dx = tx - ax;
+    const dy = ty - ay;
+    const length = Math.hypot(dx, dy);
+    if (length < 6) { leader.hidden = true; return; }
+    leader.hidden = false;
+    leader.style.left = ax + 'px';
+    leader.style.top = ay + 'px';
+    leader.style.width = length + 'px';
+    leader.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+  }
+
+  function announceObservation(active: boolean, workId: string | null) {
+    if (!document.body.classList.contains('archive-rebuild')) return;
+    window.dispatchEvent(new CustomEvent('archive-hud-work', { detail: { active, workId } }));
+  }
 
   for (const point of points) point.removeAttribute('aria-describedby');
   const isLive = (point: HTMLAnchorElement) =>
@@ -115,6 +178,7 @@
       const bottomCard = card.getBoundingClientRect();
       side = bottomCard.top < anchor.bottom + 12 ? 'above' : 'below';
       card.classList.toggle('is-portrait-above', side === 'above');
+      if (leader) leader.hidden = true;
       placedSize = previewSize();
       return;
     }
@@ -171,6 +235,7 @@
     card.style.left = clamp(x,edge,vx-edge-w)+'px';
     card.style.top = clamp(y,edge,vy-edge-finalHeight)+'px';
     placedSize = previewSize();
+    placeLeader();
   }
 
   // Keep the actual gap open, not a race against a timer. The tolerant corridor
@@ -199,6 +264,7 @@
     clearClose();
     resizeTimer?.();
     const point = origin;
+    const hadObservation = Boolean(point && !wheelPreview);
     origin = null;
     wheelPreview = false;
     anchor = null;
@@ -206,12 +272,17 @@
       dispatchArchiveSelection({ kind: 'preview', workId: null });
     card.hidden = true;
     card.scrollTop = 0;
-    card.classList.remove('is-caption', 'is-portrait-above');
+    card.classList.remove('is-caption', 'is-portrait-above', 'is-observation', 'is-wheel-card');
     card.style.maxHeight = '';
     placedSize = null;
+    if (leader) leader.hidden = true;
     showThumbnail();
     point?.classList.remove('has-point-preview');
     point?.removeAttribute('aria-controls');
+    if (hadObservation) {
+      point?.closest('[data-work]')?.classList.remove('is-provisional');
+      announceObservation(false, point?.closest<HTMLElement>('[data-work]')?.dataset.workId ?? null);
+    }
     if (restore && point && isLive(point)) {
       suppressed = point;
       point.focus({preventScroll:true});
@@ -235,16 +306,26 @@
       dispatchArchiveSelection({ kind: 'preview', workId: data.workId ?? null });
     origin = point;
     wheelPreview = fromWheel;
+    card.classList.toggle('is-observation', !fromWheel);
+    card.classList.toggle('is-wheel-card', fromWheel);
+    if (kind) kind.textContent = fromWheel ? 'WHEEL CARD' : 'OBSERVATION';
     point.classList.add('has-point-preview');
     point.setAttribute('aria-controls',card.id);
+    if (!fromWheel) point.closest('[data-work]')?.classList.add('is-provisional');
     title.textContent = data.tooltipTitle || '';
     meta.textContent = [data.tooltipArtist === 'Unknown' ? '' : data.tooltipArtist,data.year].filter(Boolean).join(' / ');
     tags.textContent = data.tooltipTags || '';
+    if (coord) {
+      const x = Number(data.x), y = Number(data.y);
+      coord.textContent = data.x === undefined || data.y === undefined || data.x === ''
+        ? '' : `X ${formatCoordinate(Number.isFinite(x) ? x : 0)} · Y ${formatCoordinate(Number.isFinite(y) ? y : 0)}`;
+    }
     link.hidden = !point.hasAttribute('href') || !/^https?:\/\//i.test(point.href);
     if (link.hidden) link.removeAttribute('href'); else link.href = point.href;
     showThumbnail(data.tooltipThumbnail, link.hidden ? undefined : link.href, title.textContent || undefined);
     card.hidden = false;
     place();
+    if (!fromWheel) announceObservation(true, data.workId ?? null);
   }
 
   function retain() {

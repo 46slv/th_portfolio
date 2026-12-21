@@ -13,9 +13,12 @@ import ArchiveWheel from '../components/works/ArchiveWheel.astro';
 import PointPreview from '../components/works/PointPreview.astro';
 import Footer from '../components/layout/Footer.astro';
 import StartOverlay from '../components/startup/StartOverlay.astro';
+import HudReadouts from '../components/hud/HudReadouts.astro';
+import HudIcon from '../components/ui/HudIcon.astro';
 import { works, wheelEntries } from '../data/works';
+import { corpusSummary } from '../lib/archiveHud';
 
-
+const corpus = corpusSummary(works);
 const allTags = [...new Set(works.flatMap(work => work.tags ?? []))].sort();
 const allYears = [...new Set(works.map(work => String(work.year)))].sort().reverse();
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -27,31 +30,42 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
     <link rel="icon" type="image/x-icon" href={`${base}/favicon.ico`} />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <script is:inline>
+      try {
+        const orbit = new URLSearchParams(location.search).get('wheel') === 'orbit';
+        document.documentElement.dataset.wheelShape = orbit ? 'orbit' : 'arc';
+        document.documentElement.classList.toggle('wheel-orbit', orbit);
+      } catch (_) {
+        document.documentElement.dataset.wheelShape = 'arc';
+      }
+    </script>
     <meta name="generator" content={Astro.generator} />
     <title>Talich Helfen | Graph and Archive Rebuild</title>
   </head>
   <body class="archive-trial archive-rebuild is-blurred bg-zinc-950 text-zinc-200 min-h-screen">
-    <StartOverlay archivePreview />
+    <StartOverlay archivePreview worksCount={corpus.total} yearRange={corpus.yearRange} />
     <div id="archive-content" inert>
       <button type="button" data-archive-stop aria-label="Stop archive">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path data-stop-icon d="M3 3h10v10H3z"/><path data-resume-icon d="M4 2.5 13 8l-9 5.5z"/></svg>
       </button>
       <div id="archive-scene">
         <div id="archive-trial-controls">
-          <DrawerTrigger class="trial-disclosure trial-audio-launcher" data-trial-panel="audio" controls="trial-audio" aria-label="Setting: Audio & Space"><span class="line-action"><span class="line-action__word">Setting</span></span><span class="trial-audio-status" aria-live="polite" data-preview-audio-status></span></DrawerTrigger>
+          <DrawerTrigger class="trial-disclosure trial-audio-launcher" data-trial-panel="audio" controls="trial-audio" aria-label="Setting: Audio & Space"><span class="line-action"><HudIcon name="setting" size={12} /><span class="line-action__word">Setting</span></span><span class="trial-audio-status" aria-live="polite" data-preview-audio-status></span></DrawerTrigger>
           <section id="trial-audio" class="trial-drawer" aria-labelledby="trial-audio-title" hidden>
-            <div class="trial-audio-heading"><h2 id="trial-audio-title">Audio &amp; Space</h2><button type="button" class="trial-audio-close line-action" aria-label="Close audio controls"><span class="line-action__word">Close</span></button></div>
+            <div class="trial-audio-heading"><h2 id="trial-audio-title"><HudIcon name="setting" size={12} />Audio &amp; Space</h2><button type="button" class="trial-audio-close line-action" aria-label="Close audio controls"><HudIcon name="close" size={12} /><span class="line-action__word">Close</span></button></div>
             <AudioHud preview />
           </section>
-          <DrawerTrigger class="trial-disclosure line-action" data-trial-panel="tag" controls="trial-tag"><span class="line-action__word">Tag</span><span class="trial-filter-value" data-trial-filter-value aria-hidden="true" hidden></span></DrawerTrigger>
+          <DrawerTrigger class="trial-disclosure line-action" data-trial-panel="tag" controls="trial-tag"><HudIcon name="tag" size={12} /><span class="line-action__word">Tag</span><span class="trial-filter-value" data-trial-filter-value aria-hidden="true" hidden></span></DrawerTrigger>
           <section id="trial-tag" class="trial-drawer trial-filter" aria-label="Tag filter" hidden>
+            <span class="trial-filter-cap" aria-hidden="true">Multi · OR</span>
             <div class="trial-filter-options" data-filter-options><TagFilter tags={allTags} /></div>
-            <button type="button" class="trial-filter-close line-action" aria-label="Close Tag filter"><span class="line-action__word">Close</span></button>
+            <button type="button" class="trial-filter-close line-action" aria-label="Close Tag filter"><HudIcon name="close" size={12} /><span class="line-action__word">Close</span></button>
           </section>
-          <DrawerTrigger class="trial-disclosure line-action" data-trial-panel="year" controls="trial-year"><span class="line-action__word">Year</span><span class="trial-filter-value" data-trial-filter-value aria-hidden="true" hidden></span></DrawerTrigger>
+          <DrawerTrigger class="trial-disclosure line-action" data-trial-panel="year" controls="trial-year"><HudIcon name="year" size={12} /><span class="line-action__word">Year</span><span class="trial-filter-value" data-trial-filter-value aria-hidden="true" hidden></span></DrawerTrigger>
           <section id="trial-year" class="trial-drawer trial-filter" aria-label="Year filter" hidden>
+            <span class="trial-filter-cap" aria-hidden="true">Single · AND</span>
             <div class="trial-filter-options" data-filter-options><YearFilter years={allYears} /></div>
-            <button type="button" class="trial-filter-close line-action" aria-label="Close Year filter"><span class="line-action__word">Close</span></button>
+            <button type="button" class="trial-filter-close line-action" aria-label="Close Year filter"><HudIcon name="close" size={12} /><span class="line-action__word">Close</span></button>
           </section>
         </div>
         <div id="site-shell" class="min-h-screen flex flex-col items-center justify-center p-4">
@@ -65,22 +79,26 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
           </main>
           <Footer />
         </div>
+        <p id="map-empty" role="status" hidden>NO WORKS MATCH THESE FILTERS</p>
         <PointPreview />
         <section id="trial-detail" class="trial-drawer" aria-label="Work details" hidden>
-          <div class="trial-detail-head"><span id="trial-detail-meta"></span><button type="button" id="trial-detail-close" class="line-action" aria-label="Close work details"><span class="line-action__word">Close</span></button></div>
+          <div class="trial-detail-head"><span id="trial-detail-meta"></span><button type="button" id="trial-detail-close" class="line-action" aria-label="Close work details"><HudIcon name="close" size={12} /><span class="line-action__word">Close</span></button></div>
           <div id="trial-detail-thumbnail" hidden></div>
           <h2 id="trial-detail-title"></h2>
           <p id="trial-detail-tags"></p>
-          <a id="trial-detail-link" class="line-action" target="_blank" rel="noopener noreferrer"><span class="line-action__word">Open work</span></a>
+          <a id="trial-detail-link" class="line-action" target="_blank" rel="noopener noreferrer"><HudIcon name="open" size={12} /><span class="line-action__word">Open work</span></a>
         </section>
         <ArchiveWheel entries={wheelEntries} centredTrial cleanTrial />
       </div>
+      <HudReadouts works={works} />
     </div>
     <script>
       import { bootArchiveNavigation } from '../lib/archiveNavigationBrowser';
+      import { bootArchiveHud } from '../lib/hudBrowser';
       import { archiveClock, bindArchiveStop } from '../lib/archiveClock';
       import { getYear } from '../lib/filterStore';
       bootArchiveNavigation();
+      bootArchiveHud();
       bindArchiveStop();
 
       const ambient = document.getElementById('trial-ambient');

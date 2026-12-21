@@ -21,3 +21,23 @@ export function circularStationPose(distance: number, radius: number, compact: b
   const selectable = withinArc && edgeFade >= .5 && abs < 3.6;
   return { x, y, rotation: -angle, scale, opacity: opacity * edgeFade, withinArc, selectable };
 }
+
+// Full-circle Orbit dial geometry. radius is the full dial radius in px. Labels
+// are anchored on the inner circumference and rotate radially inward, so the
+// transparent centre stays clear of text and the map shows through it.
+export function orbitStationPose(distance: number, radius: number, total: number, compact: boolean) {
+  const abs = Math.abs(distance);
+  const { opacity, scale } = stationEmphasis(abs);
+  const ringCount = Math.max(6, Math.min(total, compact ? 10 : 12));
+  const angle = total > 1 ? distance * (Math.PI * 2 / ringCount) : 0;
+  const stationRadius = radius - 6;
+  const x = -stationRadius * Math.cos(angle);
+  const y = stationRadius * Math.sin(angle);
+  const withinArc = Math.abs(angle) < Math.PI - .02;
+  const selectable = withinArc && abs < 3.6;
+  return {
+    x, y, rotation: angle === 0 ? 0 : -angle, scale,
+    opacity: withinArc ? opacity : 0,
+    withinArc, selectable,
+  };
+}

@@ -17,7 +17,9 @@ async function measure(page) {
     const controls=['.trial-audio-launcher','[data-trial-panel="tag"]','[data-trial-panel="year"]','[data-archive-stop]','#site-shell > header','.contact-bar','#site-shell > footer'];
     return {map:box($('#map-target')),sky:box($('#archive-galaxy')),ui:controls.map(s=>box($(s))),
       ticks:[...document.querySelectorAll('.archive-wheel__trial-arc line')].filter(visible).length,
-      arc:box($('.archive-wheel__trial-arc')),rim:visible($('.archive-wheel__arc-rim')),id:$('[data-wheel-work].is-selected')?.dataset.workId,
+      arc:box($('.archive-wheel__trial-arc')),rim:visible($('.archive-wheel__arc-rim')),
+      rimStyle:(() => { const s=getComputedStyle($('.archive-wheel__arc-rim')); return {width:s.strokeWidth, filter:s.filter, opacity:+s.strokeOpacity}; })(),
+      id:$('[data-wheel-work].is-selected')?.dataset.workId,
       mapId:$('#map-target [data-work].is-selected')?.dataset.workId,
       tracks:document.querySelectorAll('[data-trial-track]').length};
   });
@@ -37,7 +39,14 @@ async function exercise(browser,width,height,reducedMotion,stop=false){
     if(!phone)assert.ok(idle.ticks>0,'idle wheel has ticks');
     await toggle.click(); const samples=[]; for(let i=0;i<8;i++){samples.push(await measure(p));await p.waitForTimeout(42);}
     await p.waitForTimeout(500);const open=await measure(p);
-    assert.equal(open.ticks,0,'open wheel must have no tick marks');assert.equal(open.rim,false,'open wheel must not draw the decorative rim');
+    assert.equal(open.ticks,0,'open wheel has no individual tick marks');
+    if (phone) assert.equal(open.rim,false,'portrait dock hides the desktop arc rim');
+    else {
+      // Refined HUD wheel: the open desktop arc keeps one thin non-glowing hairline rim.
+      assert.equal(open.rim,true,'open wheel draws its hairline arc rim');
+      assert.ok(open.rimStyle.width==='1px' && open.rimStyle.filter==='none' && open.rimStyle.opacity<=.5,
+        'open arc rim is a single restrained hairline: '+JSON.stringify(open.rimStyle));
+    }
     // The existing phone dock hides Contact while open. Do not count a hidden box as motion.
     const fixed=ui=>phone?ui.slice(0,5):ui;
     const drift=Math.max(...[...samples,open].map(s=>delta(fixed(idle.ui),fixed(s.ui))));

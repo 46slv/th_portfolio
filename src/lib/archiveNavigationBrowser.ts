@@ -1,7 +1,7 @@
 import { ArchiveNavigation, type NavigationCommand, type Panel, type Disclosure, type FocusTarget } from './archiveNavigation';
 import { workThumbnail } from './workThumbnail';
 import { dispatchArchiveSelection } from './archiveSelectionBrowser';
-import { getTag, getYear } from './filterStore';
+import { getTags, getYear } from './filterStore';
 import { archivePortraitMedia } from './archivePortrait';
 
 // Page-scoped browser adapter. No browser, store or layout dependency crosses into the use case.
@@ -159,6 +159,7 @@ export function bootArchiveNavigation() {
         }
         for (const b of buttons) b.setAttribute('aria-expanded', String(b.dataset.trialPanel === command.active));
         if (isDisclosure(command.active)) placeDisclosure(command.active);
+        document.body.dataset.hudPanel = command.active ?? '';
         document.body.classList.toggle('trial-has-drawer', Boolean(command.active));
         syncDisclosureDock(command.active);
         break;
@@ -249,24 +250,27 @@ export function bootArchiveNavigation() {
     });
   }
   function syncFilterPressed() {
-    const appliedTag = getTag();
+    const appliedTags = getTags();
     const appliedYear = getYear();
-    const tag = appliedTag ?? '__all__';
-    const year = appliedYear ?? '__all__';
-    for (const [panel, label, applied] of [['tag', 'Tag', appliedTag], ['year', 'Year', appliedYear]]) {
+    const tagLabel = appliedTags.length ? appliedTags.join(' + ') : '';
+    for (const [panel, label, applied] of [['tag', 'Tag', tagLabel], ['year', 'Year', appliedYear ?? '']] as const) {
       const disclosure = buttons.find(b => b.dataset.trialPanel === panel);
       const value = disclosure?.querySelector<HTMLElement>('[data-trial-filter-value]');
       if (!disclosure || !value) continue;
-      value.textContent = applied ?? '';
+      value.textContent = applied;
       value.hidden = !applied;
       if (applied) disclosure.setAttribute('aria-label', `${label}: ${applied}`);
       else disclosure.removeAttribute('aria-label');
     }
     document.querySelectorAll<HTMLButtonElement>('[data-filter-tag]').forEach(button => {
-      button.setAttribute('aria-pressed', String(button.dataset.filterTag === tag));
+      const value = button.dataset.filterTag ?? '__all__';
+      const pressed = value === '__all__' ? appliedTags.length === 0 : appliedTags.includes(value);
+      button.setAttribute('aria-pressed', String(pressed));
     });
     document.querySelectorAll<HTMLButtonElement>('[data-filter-year]').forEach(button => {
-      button.setAttribute('aria-pressed', String(button.dataset.filterYear === year));
+      const value = button.dataset.filterYear ?? '__all__';
+      const pressed = value === '__all__' ? appliedYear === null : appliedYear === value;
+      button.setAttribute('aria-pressed', String(pressed));
     });
   }
   window.addEventListener('work-filters-applied', () => {

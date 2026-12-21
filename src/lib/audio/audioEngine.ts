@@ -29,6 +29,7 @@ let state: AudioState | null = null;
 let startup: Promise<void> | null = null;
 let startingContext: AudioContext | null = null;
 let sceneStopped = false;
+let sourceStartedAt: number | null = null;
 
 // The scene hold is independent of the listener's audio-only Pause setting.
 // Suspend the context itself (not gain or the source) to hold its sample clock.
@@ -234,7 +235,9 @@ async function initializeAudio() {
     connectEffectGraph();
     // A source scheduled during Stop cannot render on the suspended context.
     source.start(0);
+    sourceStartedAt = Number.isFinite(context.currentTime) ? context.currentTime : 0;
   } catch (error) {
+    sourceStartedAt = null;
     if (state?.context === context) {
       state = null;
     }
@@ -307,6 +310,34 @@ export function setReverb(value: number) {
 
 export function isAudioPlaying() {
   return Boolean(!sceneStopped && state?.isPlaying && state.context.state === "running");
+}
+
+// Actual playback clock for the HUD readout: the decoded AudioBuffer duration
+// and the AudioContext sample clock that drives the single source node.
+export function getAudioReadout() {
+  const duration = Number(state?.source.buffer?.duration);
+  const total = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const playing = isAudioPlaying();
+  const contextTime = Number(state?.context.currentTime);
+  const rate = Number(state?.source.playbackRate?.value);
+  const speed = Number.isFinite(rate) ? rate : 1;
+  let elapsed = 0;
+  if (state && sourceStartedAt !== null && Number.isFinite(contextTime)) {
+    const raw = Math.max(0, contextTime - sourceStartedAt) * speed;
+    elapsed = total > 0 ? raw % total : raw;
+  }
+  return {
+    available: Boolean(state),
+    playing,
+    paused: Boolean(state && !state.isPlaying),
+    muted: requested.volume === 0,
+    volume: requested.volume,
+    speed,
+    elapsed,
+    duration: total,
+    contextState: state?.context.state ?? 'none',
+    sceneStopped,
+  };
 }
 
 export function getAudioVisualFrame() {

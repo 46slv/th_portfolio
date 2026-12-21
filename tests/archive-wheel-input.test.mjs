@@ -8,7 +8,7 @@ const { outputFiles: [bundle], metafile } = await build({
 });
 const core = await import(`data:text/javascript;base64,${Buffer.from(bundle.text).toString('base64')}`);
 const { decideDirectWheel: direct, decideDocumentWheel: doc, resolveMeasuredWheel: measured,
-  insideOpenDisc: inside, ownWheel: own, movedFromWheel: moved, continuesWheel: continues,
+  insideOpenDisc: inside, insideOrbitRing: orbitInside, ownWheel: own, movedFromWheel: moved, continuesWheel: continues,
   lightGestureGap: gap } = core;
 const p = { x: 50, y: 50, at: 1000 };
 const hit = { ...p, at: 900 };
@@ -77,4 +77,22 @@ test('live clipped half ellipse, viewport edges, boundary and degenerate boxes',
   assert.equal(inside({ x: 20, y: 50 }, viewport, null), false);
   assert.equal(inside({ x: 20, y: 50 }, viewport, { ...rect, width: 0 }), false);
   assert.equal(inside({ x: 20, y: 50 }, viewport, { ...rect, height: 0 }), false);
+});
+
+test('Orbit dial accepts wheel input only on the circumference band, never the inner disc or box corners', () => {
+  const viewport = { width: 1600, height: 900 };
+  const rect = { left: 876, top: 170, width: 560, height: 560, right: 1436 };
+  const cx = 1156, cy = 450, radius = 280;
+  for (const point of [
+    { x: cx + radius, y: cy }, { x: cx - radius, y: cy },
+    { x: cx, y: cy + radius }, { x: cx, y: cy - radius },
+    { x: cx + radius - 13, y: cy }, { x: cx - radius + 10, y: cy - 6 },
+  ]) assert.equal(orbitInside(point, viewport, rect), true, `${point.x},${point.y} is on the ring`);
+  for (const point of [
+    { x: cx, y: cy }, { x: cx + 100, y: cy }, { x: cx - 150, y: cy + 40 },
+    { x: cx + radius + 15, y: cy }, { x: rect.left + 2, y: rect.top + 2 },
+    { x: -1, y: cy }, { x: cx, y: 900 },
+  ]) assert.equal(orbitInside(point, viewport, rect), false, `${point.x},${point.y} passes through`);
+  assert.equal(orbitInside({ x: cx + radius, y: cy }, viewport, null), false);
+  assert.equal(orbitInside({ x: cx + radius, y: cy }, viewport, { ...rect, width: 0, height: 0 }), false);
 });
