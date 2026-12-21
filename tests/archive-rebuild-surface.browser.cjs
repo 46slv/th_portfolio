@@ -75,11 +75,14 @@ const server = http.createServer((req, res) => {
       const toggle = page.locator('[data-wheel-toggle]');
       const selected = page.locator('[data-wheel-work].is-selected:visible');
       const outline = () => toggle.evaluate(el=>getComputedStyle(el).outlineStyle);
-      await toggle.click(); assert.equal(await outline(),'none');
       const wheel = page.locator('#archive-wheel'), graph = page.locator('#map-target');
+      const idleGraph = await graph.boundingBox();
+      await toggle.click(); assert.equal(await outline(),'none');
       const a = await wheel.boundingBox(), g = await graph.boundingBox();
       const portrait = width<=600 && height>width;
-      assert(portrait ? g.y+g.height<=a.y+.5 : g.x+g.width<=a.x-.5, 'Wheel and graph/axis lanes are separate');
+      assert.ok(Math.abs(g.x+g.width/2-(idleGraph.x+idleGraph.width/2))<.5 && Math.abs(g.x+g.width/2-width/2)<.5,
+        'open Wheel keeps the Graph centred without a sideways pan');
+      if (portrait) assert.ok(g.y+g.height<=a.y+.5, 'portrait dock and graph lanes are separate');
       const mapCount = await page.locator('#map-target [data-work]').count();
       assert.ok(mapCount > 0);
       assert.equal(await page.locator('[data-wheel-work]').count(), mapCount, 'every real work has a Wheel entry');

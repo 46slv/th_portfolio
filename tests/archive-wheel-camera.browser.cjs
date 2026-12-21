@@ -45,8 +45,11 @@ async function exercise(browser,width,height,reducedMotion,stop=false){
     assert.ok(Math.abs(idle.map[0]+idle.map[2]/2-width/2)<.5,'idle graph must be centred');
     if(phone){assert.match(await toggle.innerText(),/Close/i);assert.ok(delta(idle.map,open.map)<.5&&delta(idle.sky,open.sky)<.5,'portrait dock must not move the world');}
     else {
+      const cx=b=>b[0]+b[2]/2;
       assert.ok(open.map[2]>idle.map[2]+1,'map close-up');assert.ok(open.sky[2]>idle.sky[2]+1,'sky close-up');
-      const cx=b=>b[0]+b[2]/2;assert.ok(cx(open.map)<cx(idle.map)-1 && cx(open.sky)<cx(idle.sky)-1,'world pans left toward right wheel');
+      assert.ok(Math.abs(cx(open.map)-width/2)<.5,'open map centre stays at viewport centre');
+      assert.ok(Math.abs(cx(open.sky)-width/2)<.5,'open sky centre stays at viewport centre');
+      assert.ok(samples.every(s=>Math.abs(cx(s.map)-width/2)<.5&&Math.abs(cx(s.sky)-width/2)<.5),'camera zoom never pans sideways');
       if(reducedMotion==='no-preference'&&!stop) for(const key of ['sky','map']) assert.ok(samples.some(s=>s[key][2]>idle[key][2]+.3&&s[key][2]<open[key][2]-.3),`missing intermediate ${key} zoom`);
       if(reducedMotion==='reduce'||stop)assert.ok(delta(samples[0].sky,open.sky)<.5 && delta(samples[0].map,open.map)<.5,'no camera tween on Reduce/Stop');
       // First packet over blank space in the half-disc, never over a label or track.
@@ -62,7 +65,7 @@ async function exercise(browser,width,height,reducedMotion,stop=false){
       const withCard=async()=>{const scene=await measure(p);const rect=await card.boundingBox();assert.ok(rect,'card must stay open');return {...scene,card:[rect.x,rect.y,rect.width,rect.height]};};
       const cardOpen=await withCard();await toggle.click();await p.waitForTimeout(450);const cardClosed=await withCard();
       assert.ok(delta(cardOpen.card,cardClosed.card)<.5,'wheel must not reposition the open card');
-      assert.ok(cardOpen.map[2]>cardClosed.map[2]+1&&cardOpen.map[0]+cardOpen.map[2]/2<cardClosed.map[0]+cardClosed.map[2]/2-1,'map must still pan and zoom with a card');
+      assert.ok(cardOpen.map[2]>cardClosed.map[2]+1&&Math.abs((cardOpen.map[0]+cardOpen.map[2]/2)-(cardClosed.map[0]+cardClosed.map[2]/2))<.5,'map must zoom around a fixed centre with a card open');
       await toggle.click();await p.waitForTimeout(450);const again=await withCard();assert.ok(delta(again.card,cardOpen.card)<.5&&delta(again.map,cardOpen.map)<.5,'card open+wheel open must be reversible');
     }
     await p.locator('#trial-detail-close').click();await card.waitFor({state:'hidden'});if(await toggle.getAttribute('aria-expanded')==='true')await toggle.click();await p.waitForTimeout(800);

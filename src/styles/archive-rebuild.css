@@ -71,7 +71,7 @@ body.archive-rebuild .main-layout { pointer-events:none; }
 body.archive-rebuild .main-layout > div:first-child {
   position:fixed; top:50%; left:calc((100vw - var(--archive-lane)) / 2);
   width:min(var(--archive-graph-fit), calc(100vw - var(--archive-lane) - 12px));
-  aspect-ratio:1; padding:0; transform:translate(-50%,-50%); margin:0;
+  aspect-ratio:1; padding:0; transform:translate(-50%,-50%); margin:0; z-index:1;
 }
 @media (width > 600px), (orientation:landscape) {
   body.archive-rebuild {
@@ -82,26 +82,25 @@ body.archive-rebuild .main-layout > div:first-child {
     /* At narrow widths reserve room for the open labels, not just the idle graph. */
     --archive-camera-size:min(var(--archive-graph-fit), calc(100vw - var(--archive-idle-lane) - 12px), calc((100vw - var(--archive-wheel-lane) - 24px) / var(--archive-camera-zoom)), calc((100dvh - 24px) / 1.02));
     --archive-camera-zoom:1.08;
-    --archive-camera-x:0px;
     --archive-camera-scale:1;
   }
   body.archive-rebuild:has(#archive-wheel:not(.is-collapsed)) {
-    /* A camera looking right carries the world left. Keep the leftmost points on screen. */
-    --archive-camera-x:var(--archive-detail-pan, max(calc(var(--archive-wheel-lane) / -2), calc((var(--archive-camera-size) * var(--archive-camera-zoom) - 100vw) / 2 + 12px)));
+    /* Symmetric push-in only: the map centre and backdrop centre stay fixed. */
     --archive-camera-scale:var(--archive-camera-zoom);
   }
-  /* A stable, centred layout box; only the map and sky ride the camera. */
+  /* A stable, centred layout box; only the map and sky ride the camera.
+     Its transparent layer sits above the Wheel so a radial label passing over
+     a work Point never steals that Point's target; controls/cards stay above. */
   body.archive-rebuild .main-layout > div:first-child {
-    left:50%; width:var(--archive-camera-size); overflow:visible;
+    left:50%; width:var(--archive-camera-size); overflow:visible; z-index:61;
   }
   body.archive-rebuild :is(#map-target, #trial-ambient) { transition-property:none; }
   body.archive-rebuild #map-target {
-    translate:var(--archive-camera-x); scale:var(--archive-camera-scale);
+    translate:0px; scale:var(--archive-camera-scale);
   }
   body.archive-rebuild #trial-ambient {
-    /* Background parallax within the overscan supplied by the zoom. Year owns transform. */
-    translate:max(var(--archive-camera-x), calc(50vw * (1 - var(--archive-camera-scale))));
-    scale:var(--archive-camera-scale);
+    /* Background zooms around the fixed viewport centre. Year owns transform. */
+    translate:0px; scale:var(--archive-camera-scale);
   }
   @media (prefers-reduced-motion:no-preference) {
     body.archive-rebuild:not([data-archive-stopped]) :is(#map-target, #trial-ambient) {
@@ -286,8 +285,6 @@ body.archive-rebuild #trial-detail {
     --archive-detail-width: clamp(240px, 25vw, 312px);
     --archive-graph-start: calc(max(16px, var(--th-safe-left)) + 48px);
     --archive-graph-end: calc(var(--archive-lane) + var(--archive-detail-width) + 24px);
-    /* Leave space for the map's push-in without moving the reader. */
-    --archive-detail-pan:-16px;
   }
   body.archive-rebuild #trial-detail:not([hidden]) { width:var(--archive-detail-width); }
   body.archive-rebuild:has(#trial-detail:not([hidden])) .main-layout > div:first-child {

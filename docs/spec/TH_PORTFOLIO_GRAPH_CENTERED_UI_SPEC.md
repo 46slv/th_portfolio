@@ -1,7 +1,7 @@
 # TH Portfolio — Graph-Centered UI Specification vNext
 
 Status: **CURRENT CANONICAL UI / LAYOUT SPEC**
-Updated: 2026-12-21 — Wheel work labels aligned to one common horizontal anchor (vertical stack; no radial fan), `/archive-rebuild/`.
+Updated: 2026-12-21 — `/archive-rebuild/` radial Wheel labels and a centred, non-panning Wheel camera push-in; Wheel input, Point spread and line buttons.
 Scope: visual hierarchy, graph geometry, overlays, Audio UI, filters, Archive Wheel, work detail, and audio visualization.
 
 Start with the [requirements and decision history](TH_PORTFOLIO_UI_REQUIREMENTS_HISTORY.md). The current review candidate is the right-centre half-arc Wheel in §10; v8/v9 remain earlier references, not the current geometry.
@@ -565,9 +565,9 @@ The prior lower-right quarter arc remains the v8/v9 reference and is superseded 
 ## 10.2 Closed / open — retained visual contract
 
 - Closed: show the plain `Wheel` label and fading arc ticks, without a label rule, filled button or ring. The expanded semicircular scroll area is inactive.
-- Open: show work labels on one common horizontal anchor (a vertical stack) without decorative strokes: no arc ticks, title prefixes, station rules or lines beside Close / step controls. Keep the transparent scroll and drag targets, the Graph axes and the visible keyboard focus indicator. Closing restores only the quiet arc ticks, not a line beside the label. The desktop idle Graph is centred. Opening the right-side Wheel frames it like a camera push-in: the Graph (including its Points) and the galaxy backdrop pan and enlarge together, then return on close. Setting, Tag, Year, Stop, site identity, Contact and the reading overlays do not ride the camera. The Wheel's input surface and inertia are unchanged; the Graph stays sharp and undimmed. Do not animate the camera under Reduced Motion. The portrait Browse dock retains its own composition.
+- Open: show radial work labels without decorative strokes: no arc ticks, title prefixes, station rules or lines beside Close / step controls. Keep the transparent scroll and drag targets, the Graph axes and the visible keyboard focus indicator. Closing restores only the quiet arc ticks, not a line beside the label. The desktop idle Graph is centred. Opening the right-side Wheel frames it like a camera push-in: when zoom is used, the Graph (including its Points) and the galaxy backdrop enlarge symmetrically around the viewport centre and return on close. The Point Map / Graph horizontal centre (including the axis intersection) keeps its viewport-centre position in both open and closed states and must not translate or pan sideways; a fixed-centre zoom is the only permitted camera movement. Setting, Tag, Year, Stop, site identity, Contact and the reading overlays do not ride the camera. The Wheel's input surface and inertia are unchanged; the Graph stays sharp and undimmed. Do not animate the camera under Reduced Motion. The portrait Browse dock retains its own composition.
 - Only the work at the current central selection station receives pointer hover emphasis. Hovering a neighbouring title or its button must not enlarge it, change selection or open details. When another work moves to the centre, hover eligibility follows it. This is a visual rule: it does not disable existing click, tap or keyboard activation of neighbouring works.
-- Labels share one fixed horizontal anchor (the left edge of the central station's column) and stack vertically with a uniform row pitch; they do not follow the radius, rotate per station, or shift sideways as a staircase/fan. Browsing (Prev/Next, wheel, drag/touch, keyboard) and selection changes keep every label on that same anchor and column without horizontal drift. Keep the existing type sizes (do not enlarge text). The half-arc remains the right-edge input/layout geometry and its closed ticks stay unchanged. Focus and nearby entries read first. Keep decorative ticks out of the hit area.
+- Labels follow the radius, perpendicular to the circumference, not tangent; flip orientation on the opposite side only as needed for readable text. The radial fan and its per-station rotation are deliberate; do not replace them with a single vertical column. Focus and nearby entries read first. Keep decorative ticks out of the hit area.
 
 ## 10.3 Input and shared work state — CONFIRMED
 
@@ -643,7 +643,7 @@ All visual mocks and future implementation candidates must use a shared spacing/
 - When no stronger reference or component rule exists, use an **8px base grid**.
 - Preferred default spacing steps: `8 / 16 / 24 / 32` px.
 - Do not introduce arbitrary offsets merely to make one local element look correct.
-- Optical correction is allowed when text metrics or Wheel geometry require it, but the parent alignment/keyline should still be traceable to the 8px system.
+- Optical correction is allowed when text metrics or radial geometry require it, but the parent alignment/keyline should still be traceable to the 8px system.
 - For the current 1600×1000 desktop mock, use `32px` as the default outer UI margin unless the central Graph centering requirement overrides it.
 
 ## 12.2 Background spatial texture — CONFIRMED
