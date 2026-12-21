@@ -55,12 +55,13 @@ async function exercise(browser,width,height,reducedMotion,stop=false){
     if(phone){assert.match(await toggle.innerText(),/Close/i);assert.ok(delta(idle.map,open.map)<.5&&delta(idle.sky,open.sky)<.5,'portrait dock must not move the world');}
     else {
       const cx=b=>b[0]+b[2]/2;
-      assert.ok(open.map[2]>idle.map[2]+1,'map close-up');assert.ok(open.sky[2]>idle.sky[2]+1,'sky close-up');
+      // Latest owner rule: Wheel open/close is a pure overlay, the world stays 100% still.
+      assert.ok(delta(open.map,idle.map)<.5,'map does not move or zoom when Wheel opens');
+      assert.ok(delta(open.sky,idle.sky)<.5,'backdrop does not move or zoom when Wheel opens');
       assert.ok(Math.abs(cx(open.map)-width/2)<.5,'open map centre stays at viewport centre');
       assert.ok(Math.abs(cx(open.sky)-width/2)<.5,'open sky centre stays at viewport centre');
-      assert.ok(samples.every(s=>Math.abs(cx(s.map)-width/2)<.5&&Math.abs(cx(s.sky)-width/2)<.5),'camera zoom never pans sideways');
-      if(reducedMotion==='no-preference'&&!stop) for(const key of ['sky','map']) assert.ok(samples.some(s=>s[key][2]>idle[key][2]+.3&&s[key][2]<open[key][2]-.3),`missing intermediate ${key} zoom`);
-      if(reducedMotion==='reduce'||stop)assert.ok(delta(samples[0].sky,open.sky)<.5 && delta(samples[0].map,open.map)<.5,'no camera tween on Reduce/Stop');
+      assert.ok(samples.every(s=>delta(s.map,idle.map)<.5&&delta(s.sky,idle.sky)<.5),'no frame during opening moves or scales the map/backdrop');
+      assert.ok(samples.every(s=>Math.abs(cx(s.map)-width/2)<.5&&Math.abs(cx(s.sky)-width/2)<.5),'camera never pans sideways');
       // First packet over blank space in the half-disc, never over a label or track.
       const xy=await p.evaluate(()=>{const r=document.querySelector('.archive-wheel__trial-arc').getBoundingClientRect();for(const fy of [-.62,.62,0])for(const fx of [.32,.44,.57,.64]){const x=Math.floor(r.right-r.width*fx),y=Math.floor(r.y+r.height*(1+fy)/2);const e=document.elementFromPoint(x,y);if(e&&!e.closest('[data-work],button,a,[data-trial-track],[data-wheel-work],.trial-drawer,#point-preview'))return{x,y};}});
       assert.ok(xy,'no passive hit point');await p.mouse.move(xy.x,xy.y);await p.mouse.wheel(0,120);
@@ -74,7 +75,7 @@ async function exercise(browser,width,height,reducedMotion,stop=false){
       const withCard=async()=>{const scene=await measure(p);const rect=await card.boundingBox();assert.ok(rect,'card must stay open');return {...scene,card:[rect.x,rect.y,rect.width,rect.height]};};
       const cardOpen=await withCard();await toggle.click();await p.waitForTimeout(450);const cardClosed=await withCard();
       assert.ok(delta(cardOpen.card,cardClosed.card)<.5,'wheel must not reposition the open card');
-      assert.ok(cardOpen.map[2]>cardClosed.map[2]+1&&Math.abs((cardOpen.map[0]+cardOpen.map[2]/2)-(cardClosed.map[0]+cardClosed.map[2]/2))<.5,'map must zoom around a fixed centre with a card open');
+      assert.ok(delta(cardOpen.map,cardClosed.map)<.5&&Math.abs((cardOpen.map[0]+cardOpen.map[2]/2)-(cardClosed.map[0]+cardClosed.map[2]/2))<.5,'Wheel overlay never zooms/moves the map even with Detail open');
       await toggle.click();await p.waitForTimeout(450);const again=await withCard();assert.ok(delta(again.card,cardOpen.card)<.5&&delta(again.map,cardOpen.map)<.5,'card open+wheel open must be reversible');
     }
     await p.locator('#trial-detail-close').click();await card.waitFor({state:'hidden'});if(await toggle.getAttribute('aria-expanded')==='true')await toggle.click();await p.waitForTimeout(800);
@@ -82,4 +83,4 @@ async function exercise(browser,width,height,reducedMotion,stop=false){
     return {width,height,reducedMotion,stop,html,idle,open,mid:samples.map(s=>[round(s.map[2]),round(s.sky[2])]),closed,drift};
   }finally{await context.close();}
 }
-(async()=>{const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--no-proxy-server','--mute-audio']});try{const records=[];for(const args of [[1192,1255,'no-preference'],[1440,900,'reduce'],[1024,768,'no-preference',true],[1200,500,'no-preference'],[800,1000,'reduce'],[390,844,'no-preference']]){const s=await exercise(b,...args);records.push(s);console.log(...args,'ticks',s.idle.ticks,s.open.ticks,s.closed.ticks,'zoom map/sky',round(s.open.map[2]/s.idle.map[2]),round(s.open.sky[2]/s.idle.sky[2]),'UI drift',s.drift);}if(out)fs.writeFileSync(out,JSON.stringify(records,null,2));}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--no-proxy-server','--mute-audio']});try{const records=[];for(const args of [[1192,1255,'no-preference'],[1440,900,'reduce'],[1024,768,'no-preference',true],[1200,500,'no-preference'],[800,1000,'reduce'],[390,844,'no-preference']]){const s=await exercise(b,...args);records.push(s);console.log(...args,'ticks',s.idle.ticks,s.open.ticks,s.closed.ticks,'scale map/sky',round(s.open.map[2]/s.idle.map[2]),round(s.open.sky[2]/s.idle.sky[2]),'UI drift',s.drift);}if(out)fs.writeFileSync(out,JSON.stringify(records,null,2));}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1});

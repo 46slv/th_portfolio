@@ -296,3 +296,25 @@ title、artist、release、year、x、y、url、tagsのすべてが空なら描�
 ### Rollback
 
 `fetchWorks.ts` の `populatedRows` フィルターを削除する。
+
+## 2026-12-21: Wheel開閉でPoint Map/背景を一切移動・拡大縮小しない
+
+### Background
+
+`db51aaf` でWheel開閉時の横パンはなくなったが、中央固定の対称ズーム1.08倍（Point Map/Graph/背景）が残っていた。オーナーは「Point Map、横ずれなくなったけど拡大されるよ」とこの拡大も不要と回答した。
+
+### Decision
+
+Wheelは単なるoverlayとし、開閉のどのフレームでも Point Map / Graph / 軸交点 / 点 / パーティクル / 背景レイヤーを移動も拡大縮小もしない（`translate: 0` / `scale: 1` 固定）。カメラ用の `--archive-camera-zoom` と `.wheel-expanded` のスケール変更を撤去し、Aの半円WheelもBの全円ホローダイヤル（`?wheel=orbit`）も同じ静止地図の上に重ねる。
+
+### Reason
+
+Wheelは地図を見るための操作計器であり、開閉で地図の大きさや位置が変わると探索の座標感覚が失われるため。
+
+### Impact
+
+Wheel開閉時に対称ズームのアニメーションは行わない。検索・観測・配置の対象は静止した地図のまま。`tests/archive-wheel-camera.browser.cjs`、`tests/wheel-center-fixed.browser.cjs`、`tests/wheel-point.browser.cjs`、`tests/hud-rough.browser.cjs` が各フレームで map/backdrop 不変・scale 1・translate 0 を検証する。仕様書 `docs/spec/TH_PORTFOLIO_GRAPH_CENTERED_UI_SPEC.md` §10.2 も同様に更新。
+
+### Rollback
+
+`archive-rebuild.css` の `.wheel-expanded` スケール規則と `--archive-camera-zoom` を戻し、対応テストを旧1.08倍期待へ戻す（ただし最新オーナー指示は不変固定）。

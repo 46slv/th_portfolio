@@ -73,7 +73,9 @@ async function collect(page) {
 const selectedIndices = frames => [...new Set(frames.map(f => f.selected))];
 function assertCoherent(frames, diagnostic) {
   assert(frames.length>1, diagnostic+' has frame samples');
-  assert(frames.every(f=>f.open && f.arc.every((number,index)=>Math.abs(number-frames[0].arc[index])<.01)),
+  // 0.05px absorbs sub-pixel rect rounding (e.g. 516.78 vs 516.8) while still
+  // detecting any real move, resize or zoom of the Wheel arc.
+  assert(frames.every(f=>f.open && f.arc.every((number,index)=>Math.abs(number-frames[0].arc[index])<.05)),
     diagnostic+' keeps the same arc and remains open');
   assert(frames.every(f=>f.id===f.point && f.cardVisible && f.card.trim()===f.pointTitle?.trim() && f.cardHref===f.pointHref),
     diagnostic+' keeps the station, selected Point and matching Card together');

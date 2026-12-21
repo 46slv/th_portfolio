@@ -177,10 +177,13 @@ async function exercise(browser, { width, height, touch, reducedMotion }) {
       checkCentered(state, width, `${name} open frame ${i}`);
       assert.ok(zeroTranslate(state.mapTranslate), `${name}: open map translate ${state.mapTranslate}`);
       assert.ok(zeroTranslate(state.ambientTranslate), `${name}: open ambient translate ${state.ambientTranslate}`);
+      assert.ok(deltaBox(state.map, idle.map) < .5, `${name}: Wheel is an overlay, map never moves or zooms at open frame ${i}`);
+      assert.ok(deltaBox(state.galaxy, idle.galaxy) < .5, `${name}: backdrop never moves or zooms at open frame ${i}`);
     }
-    const expectedScale = portraitDock ? 1 : 1.08;
-    near(scaleValue(open.mapScale), expectedScale, .01, `${name}: open map scale`);
-    near(scaleValue(open.ambientScale), expectedScale, .01, `${name}: open ambient scale`);
+    // Latest owner rule: Wheel open/close never moves or scales the Map/Graph/backdrop.
+    const expectedScale = 1;
+    near(scaleValue(open.mapScale), expectedScale, .001, `${name}: open map scale stays 1`);
+    near(scaleValue(open.ambientScale), expectedScale, .001, `${name}: open ambient scale stays 1`);
     if (reducedMotion === 'reduce' && !portraitDock) {
       assert.ok(deltaBox(openedFrames[0].map, open.map) < .5, `${name}: Reduce finishes camera instantly`);
       assert.ok(deltaBox(openedFrames[0].galaxy, open.galaxy) < .5, `${name}: Reduce finishes backdrop instantly`);
@@ -206,8 +209,8 @@ async function exercise(browser, { width, height, touch, reducedMotion }) {
         `${name}: portrait dock label stays inside the viewport`);
       near(selected.rotationDeg, 0, .01, `${name}: portrait dock label rotation`);
     } else {
-      assert.ok(open.map[2] > idle.map[2] + 1, `${name}: map close-up zoom remains optional push-in`);
-      assert.ok(open.galaxy[2] > idle.galaxy[2] + 1, `${name}: backdrop close-up zoom remains`);
+      assert.ok(deltaBox(open.map, idle.map) < .5, `${name}: open Wheel leaves the Graph completely unmoved and unscaled`);
+      assert.ok(deltaBox(open.galaxy, idle.galaxy) < .5, `${name}: open Wheel leaves the backdrop completely unmoved and unscaled`);
       assert.ok(open.labels.length >= 3, `${name}: open Wheel shows multiple work labels`);
       const radial = checkRadial(open.labels, open.arc, open.wheelOffset, width, `${name} open`);
       const selected = open.labels.find(l => l.selected);
@@ -262,7 +265,7 @@ async function exercise(browser, { width, height, touch, reducedMotion }) {
       openMapScale:open.mapScale, openAmbientScale:open.ambientScale,
       openLabelCount:open.labels.length, browse,
     };
-    console.log(`PASS ${name}: map cx ${summary.closedMapCenter} -> ${summary.openMapCenter} -> ${summary.reclosedMapCenter}, frame drift ${summary.maxFrameMapCenterShift}px, backdrop drift ${summary.maxFrameGalaxyCenterShift}px, zoom ${round(open.map[2] / idle.map[2])}x${browse ? `, radial labels ${open.labels.length} (rotated ${browse.radial.rotated}, anchor spread ${browse.radial.anchorSpread}px), browsed ${browse.firstIndex}->${browse.newIndex}` : `, portrait dock label ${open.labels.length}`}`);
+    console.log(`PASS ${name}: map cx ${summary.closedMapCenter} -> ${summary.openMapCenter} -> ${summary.reclosedMapCenter}, frame drift ${summary.maxFrameMapCenterShift}px, backdrop drift ${summary.maxFrameGalaxyCenterShift}px, map scale ${round(open.map[2] / idle.map[2])}x (fixed 1x)${browse ? `, radial labels ${open.labels.length} (rotated ${browse.radial.rotated}, anchor spread ${browse.radial.anchorSpread}px), browsed ${browse.firstIndex}->${browse.newIndex}` : `, portrait dock label ${open.labels.length}`}`);
     return summary;
   } finally {
     await context.close();

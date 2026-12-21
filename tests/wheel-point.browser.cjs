@@ -238,7 +238,9 @@ async function launchers(page, touch) {
       }
       const openedGraph=await page.locator('#map-target').boundingBox();
       if (portraitDock) assert.deepEqual(openedGraph,initial,'portrait Wheel leaves the Graph unchanged');
-      else assert.ok(openedGraph.width>initial.width+.5,'desktop Wheel uses the camera push-in');
+      else assert.ok(Math.abs(openedGraph.width-initial.width)<.5 && Math.abs(openedGraph.height-initial.height)<.5 &&
+        Math.abs(openedGraph.x-initial.x)<.5 && Math.abs(openedGraph.y-initial.y)<.5,
+        'desktop Wheel is only an overlay: Graph stays unmoved and unscaled');
       await noDrawer(page);
       assert.equal(await page.locator('#point-preview').isVisible(),false,'opening alone does not choose a card');
       const name=`${width}-${touch?'touch':'mouse'}-${motion}`;

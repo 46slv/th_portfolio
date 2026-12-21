@@ -33,6 +33,7 @@ function linkKind(value) {
   return host.replace(/^www\./i, '').toUpperCase();
 }
 const near = (actual, expected, tolerance, label) => assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} vs ${expected} ±${tolerance}`);
+const zeroTranslate = value => value === 'none' || /^0(?:px)?(?:\s+0(?:px)?)?$/.test(String(value).trim());
 const selectShown = `[data-wheel-work].is-selected`;
 
 async function bootPage(browser, origin, { width = 1440, height = 900, touch = false, reduce = false, query = '', failAudio = false } = {}) {
@@ -694,6 +695,8 @@ function rimInfo(page) {
       ringFills: [...ring.querySelectorAll('circle')].map(circle => style(circle).fill), ringBg: style(ring).backgroundColor,
       map: box(document.querySelector('#map-target')), ambient: box(document.querySelector('#trial-ambient')),
       mapFilter: style(document.querySelector('#map-target')).filter, ambientFilter: style(document.querySelector('#trial-ambient')).filter,
+      mapScale: style(document.querySelector('#map-target')).scale, mapTranslate: style(document.querySelector('#map-target')).translate,
+      ambientScale: style(document.querySelector('#trial-ambient')).scale, ambientTranslate: style(document.querySelector('#trial-ambient')).translate,
       bodyExpanded: document.body.classList.contains('wheel-expanded'),
       toggleExpanded: document.querySelector('[data-wheel-toggle]').getAttribute('aria-expanded'),
     };
@@ -723,9 +726,14 @@ async function suiteOrbit(browser, origin) {
     assert.ok(aOpen.arcBox[2] > 0);
     assert.equal(aOpen.rimWidth, '1px');
     assert.equal(aOpen.tickCount, 0, 'open arc has no individual ticks');
-    assert.ok(aOpen.map[2] > aInfo.map[2] + 1, 'A keeps its camera push-in');
+    // Latest owner rule: opening the Wheel is a pure overlay; the map/sky never zoom or move.
+    near(aOpen.map[2], aInfo.map[2], .5, 'A overlay keeps the map scale at 1');
+    near(aOpen.map[0], aInfo.map[0], .5, 'A overlay keeps map x fixed');
+    near(aOpen.ambient[2], aInfo.ambient[2], .5, 'A overlay keeps the backdrop scale at 1');
+    near(aOpen.ambient[0], aInfo.ambient[0], .5, 'A overlay keeps backdrop x fixed');
+    assert.ok(parseFloat(aOpen.mapScale) === 1 && parseFloat(aOpen.ambientScale) === 1, 'A keeps map/backdrop scale 1');
+    assert.ok(zeroTranslate(aOpen.mapTranslate) && zeroTranslate(aOpen.ambientTranslate), 'A keeps translate 0');
     near(aOpen.map[0] + aOpen.map[2] / 2, 720, .5, 'A open map stays centered');
-    near(aInfo.map[0] + aInfo.map[2] / 2, aOpen.map[0] + aOpen.map[2] / 2, .5, 'A map center x fixed across open');
     await a.page.locator('[data-wheel-toggle]').click();
     await a.page.waitForTimeout(420);
     const aClosed = await rimInfo(a.page);
@@ -793,10 +801,14 @@ async function suiteOrbit(browser, origin) {
     assert.equal(labelSurface.border, '0px');
     assert.equal(labelSurface.shadow, 'none');
 
-    // Opening the Wheel never moves the map/backdrop center nor zooms (B).
-    near(open.map[2], idle.map[2], .5, 'B keeps map scale without push-in');
+    // Opening the Wheel never moves or zooms the map/backdrop (both A and B).
+    near(open.map[2], idle.map[2], .5, 'B keeps map scale at 1');
+    near(open.map[0], idle.map[0], .5, 'B keeps map x fixed');
+    near(open.ambient[2], idle.ambient[2], .5, 'B keeps backdrop scale at 1');
+    near(open.ambient[0], idle.ambient[0], .5, 'B keeps backdrop x fixed');
+    assert.ok(parseFloat(open.mapScale) === 1 && parseFloat(open.ambientScale) === 1, 'B keeps map/backdrop scale 1');
+    assert.ok(zeroTranslate(open.mapTranslate) && zeroTranslate(open.ambientTranslate), 'B keeps translate 0');
     near(open.map[0] + open.map[2] / 2, 720, .5, 'B map center x fixed');
-    near(open.ambient[2], idle.ambient[2], .5, 'B keeps backdrop scale');
     near(open.ambient[0] + open.ambient[2] / 2, 720, .5, 'B backdrop center x fixed');
 
     // Radial labels fan around the full ring (selected at the left anchor, multiple angles).
