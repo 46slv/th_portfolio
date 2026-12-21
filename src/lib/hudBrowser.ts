@@ -11,6 +11,7 @@ import {
 } from './archiveHud';
 import { getAudioReadout, getMeterLevel } from './audio/audioEngine';
 import { archiveClock } from './archiveClock';
+import { syncPortraitHudBottom } from './archivePortrait';
 
 // Page-scoped HUD adapter. All readout values are derived from rendered work
 // metadata, the real selection store, the Wheel DOM and the audio engine.
@@ -82,6 +83,21 @@ export function bootArchiveHud() {
     }
   }
 
+  function syncFilterClearance() {
+    if (!filterEl) return;
+    const height = filterEl.getBoundingClientRect().height;
+    if (height > 0) root.style.setProperty('--hud-filter-height', `${Math.round(height * 100) / 100}px`);
+  }
+
+  const portraitMedia = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
+  // The portrait panels and above-placement observation derive their top edge
+  // from the measured HUD column bottom so a wrapped filter or keyboard hint
+  // can never grow into them.
+  function refreshHudBottom() {
+    if (portraitMedia.matches) syncPortraitHudBottom();
+    else document.body.style.removeProperty('--th-hud-bottom');
+  }
+
   function updateFilter() {
     const tags = getTags();
     const year = getYear();
@@ -101,6 +117,9 @@ export function bootArchiveHud() {
       filterEl.dataset.total = String(summary.total);
       filterEl.classList.toggle('is-all', summary.allTags && summary.allYears);
     }
+    // Bounds the desktop selection readout above the wrapped filter height.
+    syncFilterClearance();
+    refreshHudBottom();
   }
 
   let observationId: string | null = null;
@@ -228,6 +247,7 @@ export function bootArchiveHud() {
     if (!message) return;
     hintEl.textContent = message;
     hintEl.hidden = false;
+    refreshHudBottom();
     window.clearTimeout(hintTimer);
     hintTimer = window.setTimeout(() => { hintEl.hidden = true; }, 2200);
   });
@@ -261,6 +281,19 @@ export function bootArchiveHud() {
   updateSelection();
   updateMode();
   updateAudio();
+  queueMicrotask(() => { syncFilterClearance(); refreshHudBottom(); });
+  if (typeof ResizeObserver === 'function') {
+    const clearanceObserver = new ResizeObserver(() => { syncFilterClearance(); refreshHudBottom(); });
+    if (filterEl) clearanceObserver.observe(filterEl);
+    for (const block of ['#hud-corpus', '#hud-mode', '#hud-filter', '#hud-signal']) {
+      const el = root.querySelector<HTMLElement>(block);
+      if (el) clearanceObserver.observe(el);
+    }
+    if (hintEl) clearanceObserver.observe(hintEl);
+  }
+  new MutationObserver(refreshHudBottom).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
+  window.addEventListener('resize', () => { syncFilterClearance(); refreshHudBottom(); });
+  portraitMedia.addEventListener('change', refreshHudBottom);
   window.setInterval(updateAudio, 200);
   document.addEventListener('visibilitychange', updateAudio);
 }

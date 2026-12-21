@@ -30,6 +30,12 @@ let startup: Promise<void> | null = null;
 let startingContext: AudioContext | null = null;
 let sceneStopped = false;
 let sourceStartedAt: number | null = null;
+// Integrated playback position (track seconds) across Speed changes. The
+// AudioContext clock drives the source; each interval contributes
+// dt * rate-at-that-time, so changing Speed never rewrites past elapsed time.
+let playbackPosition = 0;
+let lastClockTime: number | null = null;
+let integratedSpeed = 1;
 
 // The scene hold is independent of the listener's audio-only Pause setting.
 // Suspend the context itself (not gain or the source) to hold its sample clock.
@@ -236,8 +242,13 @@ async function initializeAudio() {
     // A source scheduled during Stop cannot render on the suspended context.
     source.start(0);
     sourceStartedAt = Number.isFinite(context.currentTime) ? context.currentTime : 0;
+    playbackPosition = 0;
+    integratedSpeed = requested.speed;
+    lastClockTime = sourceStartedAt;
   } catch (error) {
     sourceStartedAt = null;
+    playbackPosition = 0;
+    lastClockTime = null;
     if (state?.context === context) {
       state = null;
     }
@@ -275,9 +286,29 @@ export function setVolume(value: number) {
 
 export function setSpeed(value: number) {
   if (!Number.isFinite(value)) return;
+  // Accrue the elapsed interval at the outgoing rate before the rate changes.
+  if (state) syncPlaybackClock();
   requested.speed = value;
+  integratedSpeed = value;
   if (!state) return;
   state.source.playbackRate.setTargetAtTime(value, state.context.currentTime, 0.015);
+}
+
+// Advance the integrated track position to the current AudioContext time.
+// The context clock stops while suspended (Pause / scene Stop), so those
+// states freeze the position; Speed 0 contributes no distance and freezes at
+// the current mid-track position instead of resetting it to zero.
+function syncPlaybackClock() {
+  if (!state) return;
+  const nowTime = Number(state.context.currentTime);
+  if (!Number.isFinite(nowTime)) return;
+  if (lastClockTime === null) { lastClockTime = nowTime; return; }
+  const dt = Math.max(0, nowTime - lastClockTime);
+  lastClockTime = nowTime;
+  if (dt > 0) {
+    const rate = Number.isFinite(integratedSpeed) ? Math.max(0, integratedSpeed) : 1;
+    playbackPosition += dt * rate;
+  }
 }
 
 export function setDistortion(value: number) {
@@ -315,6 +346,7 @@ export function isAudioPlaying() {
 // Actual playback clock for the HUD readout: the decoded AudioBuffer duration
 // and the AudioContext sample clock that drives the single source node.
 export function getAudioReadout() {
+  syncPlaybackClock();
   const duration = Number(state?.source.buffer?.duration);
   const total = Number.isFinite(duration) && duration > 0 ? duration : 0;
   const playing = isAudioPlaying();
@@ -323,8 +355,7 @@ export function getAudioReadout() {
   const speed = Number.isFinite(rate) ? rate : 1;
   let elapsed = 0;
   if (state && sourceStartedAt !== null && Number.isFinite(contextTime)) {
-    const raw = Math.max(0, contextTime - sourceStartedAt) * speed;
-    elapsed = total > 0 ? raw % total : raw;
+    elapsed = total > 0 ? playbackPosition % total : playbackPosition;
   }
   return {
     available: Boolean(state),

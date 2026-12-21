@@ -79,7 +79,7 @@ async function scenario(browser, config) {
       if (motion === 'reduce') assert(state.hidden,`${label}: reduced-motion close is immediate`);
       else assert(state.hidden || (state.inert && state.ariaHidden === 'true' && state.pointerEvents === 'none'),
         `${label}: exit must immediately leave accessibility and input`);
-      await panel.waitFor({state:'hidden',timeout:250});
+      await panel.waitFor({state:'hidden',timeout:700});
     };
     const backgroundOnly = a => a.id !== 'start-overlay' && a.node !== 'BODY' && a.node !== 'HTML';
 

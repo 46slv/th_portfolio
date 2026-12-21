@@ -14,6 +14,10 @@
     --th-left: calc(var(--th-safe-left) + 12px);
     --th-right: calc(var(--th-safe-right) + 12px);
     --th-panel-top: calc(var(--th-safe-top) + 146px);
+    /* Measured HUD column bottom (synced by hudBrowser/PointPreview); the
+       fallback keeps the idle HUD clear before the first measurement. */
+    --th-hud-bottom: calc(var(--th-safe-top) + 87px);
+    --th-panel-safe-top: max(var(--th-panel-top), calc(var(--th-hud-bottom) + 8px));
     --th-dock-bottom: calc(var(--th-safe-bottom) + 8px);
     --th-card-bottom: calc(var(--th-dock-bottom) + 52px);
     --th-graph-top: calc(var(--th-safe-top) + 142px);
@@ -176,17 +180,17 @@
   body.archive-trial.archive-rebuild #trial-audio::-webkit-scrollbar,
   body.archive-trial.archive-rebuild #trial-detail::-webkit-scrollbar { display: block; }
   body.archive-trial.archive-rebuild .trial-filter:not([hidden]) {
-    left:var(--th-left); right:var(--th-right); top:var(--th-panel-top); width:auto;
+    left:var(--th-left); right:var(--th-right); top:var(--th-panel-safe-top); width:auto;
   }
   body.archive-trial.archive-rebuild #trial-audio {
-    top: var(--th-panel-top);
-    max-height: calc(100dvh - var(--th-panel-top) - var(--th-card-bottom));
+    top: var(--th-panel-safe-top);
+    max-height: calc(100dvh - var(--th-panel-safe-top) - var(--th-card-bottom));
   }
   body.archive-trial.archive-rebuild #trial-audio { right: auto; width: min(360px, calc(100vw - var(--th-left) - var(--th-right))); }
   body.archive-trial.archive-rebuild #trial-detail {
     top: auto; transform:none;
     bottom: var(--th-card-bottom);
-    max-height: calc(100dvh - var(--th-panel-top) - var(--th-card-bottom));
+    max-height: calc(100dvh - var(--th-panel-safe-top) - var(--th-card-bottom));
   }
   body.archive-trial.archive-rebuild #trial-detail:not([hidden]) { animation-name:trial-detail-bottom-enter; }
   @keyframes trial-detail-bottom-enter { from { opacity:0; translate:0 12px; } to { opacity:1; translate:0 0; } }
@@ -197,13 +201,13 @@
     padding: 10px 14px 4px;
     top: auto;
     bottom: var(--th-card-bottom);
-    max-height: calc(100dvh - var(--th-panel-top) - var(--th-card-bottom));
+    max-height: calc(100dvh - var(--th-panel-safe-top) - var(--th-card-bottom));
     scroll-padding-block: 8px;
   }
   body.archive-trial.archive-rebuild #point-preview.is-caption.is-portrait-above:not([hidden]) {
-    top: calc(var(--th-panel-top) + 8px);
+    top: var(--point-card-top, var(--th-panel-safe-top));
     bottom: auto;
-    max-height: calc(100dvh - var(--th-panel-top) - var(--th-card-bottom) - 8px);
+    max-height: calc(100dvh - var(--point-card-top, var(--th-panel-safe-top)) - var(--th-card-bottom));
   }
   body.archive-trial.archive-rebuild .trial-audio-heading,
   body.archive-trial.archive-rebuild .trial-detail-head {

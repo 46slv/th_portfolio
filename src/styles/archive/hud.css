@@ -320,13 +320,26 @@ body.archive-rebuild #map-target [data-work].is-provisional > a > div:nth-child(
   left:calc(max(16px, var(--th-safe-left))); bottom:58px; max-width:min(350px, 36vw);
   display:flex; flex-wrap:wrap; align-items:center; gap:var(--hud-gap-xs) 5px;
 }
+/* The tag list is unbounded user state (0..12 tags): wrap it inside the
+   readout column instead of letting one nowrap line escape the HUD box. */
+#archive-hud #hud-filter [data-hud-tags] {
+  white-space:normal; overflow-wrap:anywhere; min-width:0; max-width:100%;
+}
 #hud-filter:not(.is-all) [data-hud-tags],
 #hud-filter:not(.is-all) [data-hud-year] { color:var(--th-accent); }
 #hud-filter .hud-strong { color:var(--th-ink-strong); }
 #hud-selection {
-  left:calc(max(16px, var(--th-safe-left))); bottom:82px; max-width:min(360px, 38vw);
+  left:calc(max(16px, var(--th-safe-left)));
+  /* Sit directly above the real filter height (synced by hudBrowser) so a
+     wrapped tag list or the empty warning never rises into the selection. */
+  bottom:calc(58px + var(--hud-filter-height, 24px) + 2px);
+  max-width:min(360px, 38vw);
   text-align:left;
 }
+/* Desktop drawers that cover the lower-left readout lane yield the duplicate
+   selection strip, matching the portrait rule. */
+body.archive-rebuild:has(#trial-audio:not([hidden])) #archive-hud > #hud-selection,
+body.archive-rebuild:has(#trial-detail:not([hidden])) #archive-hud > #hud-selection { display:none; }
 #hud-selection .hud-key { color:var(--th-quiet); }
 #hud-selection.is-active .hud-key { color:var(--th-accent); }
 #hud-selection .hud-ellipsis { color:var(--th-ink-strong); }

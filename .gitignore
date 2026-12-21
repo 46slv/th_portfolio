@@ -2,6 +2,8 @@
 dist/
 # generated types
 .astro/
+# local QA / review evidence (must not affect Tailwind auto-scan or builds)
+.local/
 
 # dependencies
 node_modules/

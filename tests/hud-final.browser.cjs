@@ -1440,6 +1440,532 @@ async function suiteParticlesAndA11y(browser, origin) {
   } finally { await reduced.context.close(); }
 }
 
+async function suiteTagReadoutOverlap(browser, origin) {
+  const viewports = [[320, 570, true], [390, 844, true], [1097, 887, false], [1440, 900, false]];
+  for (const [width, height, touch] of viewports) {
+    const { context, page, errors } = await bootPage(browser, origin, { width, height, touch });
+    try {
+      await enter(page, touch);
+      const works = await worksFromDom(page);
+      const tags = [...new Set(works.flatMap(w => w.tags))].sort();
+      assert.ok(tags.length >= 12, `real corpus exposes at least 12 tags for the stress (${tags.length})`);
+      const layout = () => page.evaluate(() => {
+        const round = n => Math.round(n * 100) / 100;
+        const rect = el => {
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 ? { name: el.id || el.dataset.trialPanel || el.className, l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height } : null;
+        };
+        const hud = ['#hud-corpus', '#hud-filter', '#hud-selection', '#hud-signal', '#hud-mode'].map(s => rect(document.querySelector(s))).filter(Boolean);
+        const controls = [...document.querySelectorAll('[data-trial-panel]')].map(rect).filter(Boolean)
+          .map(c => ({ name: c.name, l: c.l, t: c.t, r: c.r, b: c.b }));
+        const overflow = [...document.querySelectorAll('#archive-hud *')].filter(el => {
+          const cs = getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5 || r.bottom > innerHeight + 0.5);
+        }).map(el => ({ tag: el.tagName, cls: el.className, text: (el.textContent || '').slice(0, 40) }));
+        const tagEl = document.querySelector('[data-hud-tags]');
+        const tb = rect(tagEl), fb = rect(document.querySelector('#hud-filter')), sb = rect(document.querySelector('#hud-selection'));
+        return {
+          hud, controls, overflow,
+          tag: { text: tagEl.textContent, box: tb, sw: tagEl.scrollWidth, cw: tagEl.clientWidth, sh: tagEl.scrollHeight, ch: tagEl.clientHeight },
+          filter: fb, selection: sb, mapEmpty: rect(document.querySelector('#map-empty')),
+          hudEmptyVisible: !document.querySelector('#hud-empty').hidden,
+          vw: innerWidth, vh: innerHeight,
+        };
+      });
+      const overlaps = (a, b) => a && b && Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+      const assertClean = (label, state) => {
+        for (let i = 0; i < state.hud.length; i++) for (let j = i + 1; j < state.hud.length; j++) {
+          assert.ok(overlaps(state.hud[i], state.hud[j]) <= 1,
+            `${width}x${height} ${label}: ${state.hud[i].name} overlaps ${state.hud[j].name} (${round(overlaps(state.hud[i], state.hud[j]))}px²)`);
+        }
+        for (const item of state.hud) for (const control of state.controls) {
+          assert.ok(overlaps(item, control) <= 1, `${width}x${height} ${label}: ${item.name} overlaps control ${control.name}`);
+        }
+        assert.equal(state.overflow.length, 0, `${width}x${height} ${label}: no HUD element clips outside the viewport (${JSON.stringify(state.overflow)})`);
+        assert.ok(state.tag.box, `${label}: tag readout box is visible`);
+        assert.ok(state.tag.box.l >= state.filter.l - .5 && state.tag.box.r <= state.filter.r + .5,
+          `${width}x${height} ${label}: tag readout stays inside the filter box`);
+        assert.ok(state.tag.sw <= state.tag.cw + 1, `${width}x${height} ${label}: tag text not horizontally clipped (${state.tag.sw}/${state.tag.cw})`);
+        assert.ok(state.tag.sh <= state.tag.ch + 1, `${width}x${height} ${label}: tag text not vertically clipped (${state.tag.sh}/${state.tag.ch})`);
+        assert.ok(state.filter.l >= 0 && state.filter.r <= state.vw + .5, `${width}x${height} ${label}: filter box stays inside the viewport`);
+        if (width > 600 && state.selection) {
+          assert.ok(state.selection.b <= state.filter.t - 1,
+            `${width}x${height} ${label}: selection sits above the filter readout (gap ${round(state.filter.t - state.selection.b)})`);
+        }
+        if (state.mapEmpty) {
+          assert.ok(state.mapEmpty.l >= 0 && state.mapEmpty.r <= state.vw + .5, `${width}x${height} ${label}: empty map message stays inside the viewport`);
+          for (const item of state.hud) assert.ok(overlaps(item, state.mapEmpty) <= 1, `${width}x${height} ${label}: empty map message overlaps ${item.name}`);
+        }
+      };
+      for (const target of [3, 6, 12]) {
+        const trigger = page.locator('[data-trial-panel="tag"]');
+        if (await trigger.getAttribute('aria-expanded') !== 'true') {
+          await activate(page, '[data-trial-panel="tag"]', touch);
+          await page.locator('#trial-tag').waitFor({ state: 'visible' });
+          await page.waitForTimeout(240);
+        }
+        const pressed = await page.locator('[data-filter-tag][aria-pressed="true"]').evaluateAll(nodes =>
+          nodes.filter(n => n.dataset.filterTag !== '__all__').map(n => n.dataset.filterTag));
+        const next = tags.filter(t => !pressed.includes(t)).slice(0, target - pressed.length);
+        assert.equal(next.length, target - pressed.length, `${width}: enough unpressed tags for ${target}`);
+        let expected = pressed.length;
+        for (const tag of next) {
+          const button = page.locator(`[data-filter-tag="${tag}"]`);
+          await button.scrollIntoViewIfNeeded();
+          await activate(page, `[data-filter-tag="${tag}"]`, touch);
+          expected += 1;
+          await page.waitForFunction(count => document.querySelectorAll('[data-filter-tag][aria-pressed="true"]:not([data-filter-tag="__all__"])').length === count,
+            expected, { timeout: 3000 });
+          await page.waitForTimeout(90);
+        }
+        await page.keyboard.press('Escape');
+        await page.locator('#trial-tag').waitFor({ state: 'hidden' });
+        await page.waitForTimeout(300);
+        const applied = (await page.locator('#hud-filter').getAttribute('data-tags') || '').split(',').filter(Boolean).length;
+        assert.equal(applied, target, `${width}: ${target} tags applied`);
+        assertClean(`tags-${target}`, await layout());
+      }
+      let zero = null;
+      for (const tag of tags) for (const year of new Set(works.map(w => w.year))) {
+        if (!works.some(w => w.tags.includes(tag) && w.year === year) && !zero) zero = { tag, year };
+      }
+      assert.ok(zero, 'a real zero-result Tag × Year pair');
+      await activate(page, '[data-trial-panel="tag"]', touch);
+      await page.locator('#trial-tag').waitFor({ state: 'visible' });
+      await page.waitForTimeout(220);
+      await activate(page, '[data-filter-tag="__all__"]', touch);
+      await page.waitForFunction(() => document.querySelector('[data-filter-tag="__all__"]')?.getAttribute('aria-pressed') === 'true' &&
+        document.querySelectorAll('[data-filter-tag][aria-pressed="true"]:not([data-filter-tag="__all__"])').length === 0);
+      await activate(page, `[data-filter-tag="${zero.tag}"]`, touch);
+      await page.waitForFunction(tag => document.querySelector(`[data-filter-tag="${tag}"]`)?.getAttribute('aria-pressed') === 'true', zero.tag);
+      await page.keyboard.press('Escape');
+      await page.locator('#trial-tag').waitFor({ state: 'hidden' });
+      await activate(page, '[data-trial-panel="year"]', touch);
+      await page.locator('#trial-year').waitFor({ state: 'visible' });
+      await page.waitForTimeout(220);
+      await activate(page, `[data-filter-year="${zero.year}"]`, touch);
+      await page.waitForFunction(year => document.querySelector(`[data-filter-year="${year}"]`)?.getAttribute('aria-pressed') === 'true', zero.year);
+      await page.keyboard.press('Escape');
+      await page.locator('#trial-year').waitFor({ state: 'hidden' });
+      await page.waitForTimeout(320);
+      const emptyState = await layout();
+      assert.equal(await page.locator('#hud-filter').getAttribute('data-matched'), '0');
+      assertClean('empty', emptyState);
+      assert.ok(emptyState.mapEmpty, 'empty map message is visible');
+      if (width > 600) assert.equal(emptyState.hudEmptyVisible, true, 'desktop empty warning stays inside the filter readout');
+      assert.deepEqual(errors, []);
+      console.log(`PASS ${width}x${height} B-1: 3/6/12 tags + empty stay bounded, unclipped, and clear of HUD/controls with selection above filter`);
+    } finally { await context.close(); }
+  }
+}
+
+async function suiteDesktopFixes(browser, origin) {
+  // S-5 contract + S-1 action-row clearance at short desktop heights.
+  const desktop = await bootPage(browser, origin, { width: 1440, height: 900 });
+  try {
+    const { page, errors } = desktop;
+    await enter(page, false);
+    const before = await page.evaluate(() => {
+      const box = el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+      return {
+        selectionSource: document.querySelector('#hud-selection').dataset.source,
+        cardHidden: document.querySelector('#point-preview').hidden,
+        detailHidden: document.querySelector('#trial-detail').hidden,
+        map: box(document.querySelector('#map-target')), ambient: box(document.querySelector('#trial-ambient')),
+        points: Object.fromEntries([...document.querySelectorAll('#map-target [data-work][data-work-id]')]
+          .map(n => [n.dataset.workId, box(n)])),
+      };
+    });
+    assert.equal(before.selectionSource, 'none');
+    const toggle = page.locator('[data-wheel-toggle]');
+    await toggle.click();
+    await page.waitForTimeout(520);
+    const opened = await page.evaluate(() => {
+      const box = el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+      const wheelId = document.querySelector('[data-wheel-work].is-selected')?.dataset.workId ?? null;
+      const mapNode = wheelId ? document.querySelector(`#map-target [data-work-id="${CSS.escape(wheelId)}"]`) : null;
+      const map = document.querySelector('#map-target'), ambient = document.querySelector('#trial-ambient');
+      return {
+        wheelId, selectionSource: document.querySelector('#hud-selection').dataset.source,
+        selectionWorkId: document.querySelector('#hud-selection').dataset.workId,
+        cardHidden: document.querySelector('#point-preview').hidden, detailHidden: document.querySelector('#trial-detail').hidden,
+        mapSelected: mapNode?.classList.contains('is-selected') ?? false,
+        point: mapNode ? box(mapNode) : null,
+        map: box(map), ambient: box(ambient),
+        mapTranslate: getComputedStyle(map).translate, mapScale: getComputedStyle(map).scale,
+      };
+    });
+    assert.ok(opened.wheelId, 'opening the Wheel commits the nearest visible station');
+    assert.equal(opened.selectionSource, 'selected', 'opening the Wheel alone selects the nearest station in the HUD readout');
+    assert.equal(opened.selectionWorkId, opened.wheelId);
+    assert.equal(opened.cardHidden, true, 'opening the Wheel alone does not open the contextual Wheel Card');
+    assert.equal(opened.detailHidden, true, 'opening the Wheel alone does not open Detail');
+    assert.equal(opened.mapSelected, true, 'the selected Point receives selection emphasis');
+    for (let i = 0; i < 4; i++) {
+      near(opened.map[i], before.map[i], .6, `S-5 map box[${i}] unchanged by opening the Wheel`);
+      near(opened.ambient[i], before.ambient[i], .6, `S-5 ambient box[${i}] unchanged by opening the Wheel`);
+    }
+    assert.ok(zeroTranslate(opened.mapTranslate) && Math.abs(parseFloat(opened.mapScale) - 1) < .001, 'map stays translate 0 / scale 1 on Wheel open');
+    const beforePoint = before.points[opened.wheelId];
+    assert.ok(beforePoint && opened.point, 'selected Point box is measured before/after opening');
+    near(opened.point[0] + opened.point[2] / 2, beforePoint[0] + beforePoint[2] / 2, .6, 'selected Point centre x stays fixed');
+    near(opened.point[1] + opened.point[3] / 2, beforePoint[1] + beforePoint[3] / 2, .6, 'selected Point centre y stays fixed');
+    assert.ok(opened.point[2] > beforePoint[2] + .5 && opened.point[3] > beforePoint[3] + .5, 'selected Point emphasis scales 1.12 around its fixed centre (§10.2 nuance)');
+
+    for (const [width, height] of [[1097, 887], [1366, 768], [1280, 720], [1440, 800], [1536, 864], [1200, 600]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(320);
+      const info = await page.evaluate(() => {
+        const box = sel => {
+          const el = document.querySelector(sel);
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+          const r = el.getBoundingClientRect();
+          return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height };
+        };
+        return {
+          corpus: box('#hud-corpus'), toggle: box('[data-wheel-toggle]'),
+          prev: box('[data-wheel-step="-1"]'), next: box('[data-wheel-step="1"]'),
+          mode: box('#hud-mode'), signal: box('#hud-signal'), filter: box('#hud-filter'), selection: box('#hud-selection'),
+        };
+      });
+      assert.ok(info.corpus && info.toggle && info.prev && info.next, `${width}x${height}: Wheel actions and corpus are visible`);
+      for (const [name, btn] of [['toggle', info.toggle], ['prev', info.prev], ['next', info.next]]) {
+        assert.ok(btn.t >= info.corpus.b + 8,
+          `${width}x${height}: ${name} top ${round(btn.t)} stays below corpus bottom ${round(info.corpus.b)} (+8)`);
+        for (const [hudName, hudBox] of [['corpus', info.corpus], ['mode', info.mode], ['signal', info.signal], ['filter', info.filter], ['selection', info.selection]]) {
+          if (!hudBox) continue;
+          const area = Math.max(0, Math.min(btn.r, hudBox.r) - Math.max(btn.l, hudBox.l)) * Math.max(0, Math.min(btn.b, hudBox.b) - Math.max(btn.t, hudBox.t));
+          assert.ok(area <= 1, `${width}x${height}: ${name} overlaps HUD ${hudName} (${round(area)}px²)`);
+        }
+        assert.ok(btn.l >= -0.5 && btn.r <= width + 0.5 && btn.t >= -0.5 && btn.b <= height + 0.5, `${width}x${height}: ${name} stays inside the viewport`);
+      }
+    }
+    assert.deepEqual(errors, []);
+    console.log('PASS S-1/S-5: Wheel action row clears HUD corpus at 6 desktop heights; open commits station without card; selected Point scales around fixed centre');
+  } finally { await desktop.context.close(); }
+
+  // S-3: desktop selected work + audio/detail overlays yield the selection readout and never overlap HUD blocks.
+  for (const [width, height] of [[1440, 900], [1097, 887]]) {
+    const run = await bootPage(browser, origin, { width, height });
+    try {
+      const { page, errors } = run;
+      await enter(page, false);
+      const pick = await page.evaluate(() => {
+        const scored = [...document.querySelectorAll('#map-target [data-work][data-work-id]')]
+          .map(n => ({ id: n.dataset.workId, tags: (n.dataset.tags || '').length, point: n.querySelector('[data-point-float]') }))
+          .filter(x => x.point && x.point.href.startsWith('https://') && x.point.tabIndex >= 0)
+          .sort((a, b) => b.tags - a.tags);
+        for (const x of scored) {
+          const b = x.point.getBoundingClientRect(), px = b.x + b.width / 2, py = b.y + b.height / 2;
+          if (px > innerWidth * .12 && px < innerWidth * .75 && py > innerHeight * .2 && py < innerHeight * .8 &&
+              x.point.contains(document.elementFromPoint(px, py))) return { id: x.id, x: px, y: py };
+        }
+        return null;
+      });
+      assert.ok(pick, `${width}: a selectable real Point with a long tag list`);
+      await page.mouse.click(pick.x, pick.y);
+      await page.locator('#trial-detail').waitFor({ state: 'visible' });
+      await page.locator('#trial-detail-close').click();
+      await page.locator('#trial-detail').waitFor({ state: 'hidden' });
+      await page.waitForTimeout(240);
+      const selected = await page.evaluate(() => ({
+        source: document.querySelector('#hud-selection').dataset.source,
+        workId: document.querySelector('#hud-selection').dataset.workId,
+        display: getComputedStyle(document.querySelector('#hud-selection')).display,
+      }));
+      assert.equal(selected.source, 'selected');
+      assert.equal(selected.workId, pick.id);
+      assert.notEqual(selected.display, 'none', `${width}: selection readout is visible after closing Detail`);
+      const panels = () => page.evaluate(() => {
+        const rect = el => {
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 ? { name: el.id, l: r.left, t: r.top, r: r.right, b: r.bottom } : null;
+        };
+        return {
+          hud: ['#hud-corpus', '#hud-filter', '#hud-selection', '#hud-signal', '#hud-mode'].map(s => rect(document.querySelector(s))).filter(Boolean),
+          panels: ['#trial-audio', '#trial-detail'].map(s => rect(document.querySelector(s))).filter(Boolean),
+          selectionDisplay: getComputedStyle(document.querySelector('#hud-selection')).display,
+        };
+      });
+      const assertPanelClear = (label, snapshot) => {
+        assert.equal(snapshot.panels.length, 1, `${width} ${label}: exactly one overlay is open`);
+        assert.equal(snapshot.selectionDisplay, 'none', `${width} ${label}: active selection readout yields to the overlay`);
+        const p = snapshot.panels[0];
+        for (const item of snapshot.hud) {
+          if (item.name === '#hud-selection') continue;
+          const area = Math.max(0, Math.min(p.r, item.r) - Math.max(p.l, item.l)) * Math.max(0, Math.min(p.b, item.b) - Math.max(p.t, item.t));
+          assert.ok(area <= 1, `${width} ${label}: ${p.name} overlaps HUD ${item.name} (${round(area)}px²)`);
+        }
+      };
+      await page.locator('[data-trial-panel="audio"]').click();
+      await page.locator('#trial-audio').waitFor({ state: 'visible' });
+      await page.waitForTimeout(260);
+      assertPanelClear('selected+audio', await panels());
+      await page.locator('.trial-audio-close').click();
+      await page.locator('#trial-audio').waitFor({ state: 'hidden' });
+      await page.waitForTimeout(220);
+      assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector('#hud-selection')).display), 'none', `${width}: selection readout returns after closing audio`);
+      const pb = await page.locator(`#map-target [data-work-id="${pick.id}"] [data-point-float]`).evaluate(el => {
+        const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+      });
+      await page.mouse.click(pb.x, pb.y);
+      await page.locator('#trial-detail').waitFor({ state: 'visible' });
+      await page.waitForTimeout(260);
+      assertPanelClear('selected+detail', await panels());
+      await page.locator('#trial-detail-close').click();
+      await page.locator('#trial-detail').waitFor({ state: 'hidden' });
+      await page.waitForTimeout(220);
+      assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector('#hud-selection')).display), 'none', `${width}: selection readout returns after closing Detail`);
+      assert.deepEqual(errors, []);
+      console.log(`PASS ${width}x${height} S-3: desktop selection yields to audio/detail overlay with no HUD overlap and returns on close`);
+    } finally { await run.context.close(); }
+  }
+}
+
+async function suitePortraitKeyboardFixes(browser, origin) {
+  const run = await bootPage(browser, origin, { width: 320, height: 570, touch: true });
+  try {
+    const { page, errors } = run;
+    await enter(page, true);
+    const works = await worksFromDom(page);
+    const tags = [...new Set(works.flatMap(w => w.tags))].sort();
+    // Prefer the two longest tag names (widest wrapped readout) with a year that still leaves a live Point.
+    const longest = [...tags].sort((a, b) => b.length - a.length).slice(0, 2);
+    const activeLong = works.filter(w => w.tags.includes(longest[0]) || w.tags.includes(longest[1]));
+    const yearLong = activeLong.map(w => w.year).find(y => activeLong.some(w => w.year === y));
+    assert.ok(yearLong, 'two active tags + year leave at least one live Point');
+    const combo = { tags: longest, year: yearLong };
+    await activate(page, '[data-trial-panel="tag"]', true);
+    for (const tag of combo.tags) await activate(page, `[data-filter-tag="${tag}"]`, true);
+    await page.keyboard.press('Escape');
+    await page.locator('#trial-tag').waitFor({ state: 'hidden' });
+    await activate(page, '[data-trial-panel="year"]', true);
+    await activate(page, `[data-filter-year="${combo.year}"]`, true);
+    await page.keyboard.press('Escape');
+    await page.locator('#trial-year').waitFor({ state: 'hidden' });
+    await page.waitForTimeout(280);
+    let focusedPoint = false;
+    for (let i = 0; i < 40 && !focusedPoint; i++) {
+      await page.keyboard.press('Tab');
+      focusedPoint = await page.evaluate(() => Boolean(document.activeElement?.closest?.('#map-target [data-work]')));
+      if (!focusedPoint) await page.waitForTimeout(25);
+    }
+    assert.equal(focusedPoint, true, 'real Tab keydown reaches a live filtered Point');
+    await page.locator('#point-preview').waitFor({ state: 'visible' });
+    await page.waitForTimeout(220);
+    const read = () => page.evaluate(() => {
+      const rect = el => {
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 ? { name: el.id, l: r.left, t: r.top, r: r.right, b: r.bottom } : null;
+      };
+      const hud = ['#hud-corpus', '#hud-filter', '#hud-signal', '#hud-mode'].map(s => rect(document.querySelector(s))).filter(Boolean);
+      const hint = document.querySelector('#hud-hint');
+      return {
+        hud, card: rect(document.querySelector('#point-preview')), detail: rect(document.querySelector('#trial-detail')),
+        audio: rect(document.querySelector('#trial-audio')), hintVisible: !hint.hidden, hintText: hint.textContent || '',
+        hudBottom: Math.max(...hud.map(h => h.b)),
+        selectionDisplay: getComputedStyle(document.querySelector('#hud-selection')).display,
+        bodyVar: document.body.style.getPropertyValue('--th-hud-bottom'), vw: innerWidth, vh: innerHeight,
+      };
+    });
+    const overlaps = (a, b) => a && b ? Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t)) : 0;
+    const assertOverlayClear = (label, state, overlay, hintPattern) => {
+      assert.ok(overlay, `${label}: overlay is visible`);
+      assert.equal(state.hintVisible, true, `${label}: the real keyboard hint is visible`);
+      assert.match(state.hintText, hintPattern, `${label}: the keydown hint text is current`);
+      assert.ok(overlay.t >= state.hudBottom + 7,
+        `${label}: overlay top ${round(overlay.t)} clears the measured HUD bottom ${round(state.hudBottom)} (+8)`);
+      for (const h of state.hud) assert.ok(overlaps(overlay, h) <= 1, `${label}: overlay overlaps HUD ${h.name} (${round(overlaps(overlay, h))}px²)`);
+      assert.ok(overlay.l >= -0.5 && overlay.r <= state.vw + 0.5 && overlay.t >= -0.5 && overlay.b <= state.vh + 0.5, `${label}: overlay stays inside the viewport`);
+    };
+    const obs = await read();
+    assert.equal(obs.selectionDisplay, 'none', 'portrait observation hides the duplicate selection strip');
+    assertOverlayClear('observation+hint+active filters', obs, obs.card, /TAB FOCUS/);
+    await page.keyboard.press('Enter');
+    await page.locator('#trial-detail').waitFor({ state: 'visible' });
+    await page.waitForTimeout(240);
+    const det = await read();
+    assert.equal(det.selectionDisplay, 'none', 'portrait Detail hides the duplicate selection strip');
+    assertOverlayClear('Detail+hint+active filters', det, det.detail, /ENTER OPEN/);
+    assert.ok(det.detail.b <= 570 - 52 + .5, `Detail stays above the bottom dock (${round(det.detail.b)} <= 518.5)`);
+    await page.keyboard.press('Escape');
+    await page.locator('#trial-detail').waitFor({ state: 'hidden' });
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(260);
+    await page.locator('[data-trial-panel="audio"]').tap();
+    await page.locator('#trial-audio').waitFor({ state: 'visible' });
+    await page.waitForTimeout(280);
+    const aud = await read();
+    assert.ok(aud.audio, 'portrait audio drawer is visible with active filters');
+    assert.ok(aud.audio.t >= aud.hudBottom + 7, `portrait audio top ${round(aud.audio.t)} clears measured HUD bottom ${round(aud.hudBottom)} (+8)`);
+    for (const h of aud.hud) assert.ok(overlaps(aud.audio, h) <= 1, `portrait audio overlaps HUD ${h.name}`);
+    assert.ok(aud.audio.b <= 570 - 52 + .5, `portrait audio stays above the bottom dock (${round(aud.audio.b)} <= 518.5)`);
+    await page.locator('.trial-audio-close').tap();
+    await page.locator('#trial-audio').waitFor({ state: 'hidden' });
+    assert.deepEqual(errors, []);
+    console.log('PASS 320x570 S-2: real Tab/Enter keydown hints + active tags/year clear measured HUD for observation, Detail and audio');
+  } finally { await run.context.close(); }
+}
+
+async function suiteWheelCardHover(browser, origin) {
+  for (const [width, height] of [[1440, 900], [1097, 887]]) {
+    const run = await bootPage(browser, origin, { width, height });
+    try {
+      const { page, errors } = run;
+      await enter(page, false);
+      const toggle = page.locator('[data-wheel-toggle]');
+      await toggle.click();
+      await page.waitForTimeout(480);
+      await page.locator('#archive-wheel').focus();
+      await page.keyboard.press('ArrowDown');
+      await page.waitForFunction(() => document.querySelector('#point-preview')?.classList.contains('is-wheel-card'));
+      await page.waitForTimeout(450);
+      const card = page.locator('#point-preview');
+      await card.waitFor({ state: 'visible' });
+      const state = () => page.evaluate(() => ({
+        hidden: document.querySelector('#point-preview').hidden,
+        classes: document.querySelector('#point-preview').className,
+        kind: document.querySelector('[data-preview-kind]').textContent,
+        title: document.querySelector('#point-preview-title').textContent,
+        selectionId: document.querySelector('#hud-selection').dataset.workId,
+        selectionSource: document.querySelector('#hud-selection').dataset.source,
+        wheelStation: document.querySelector('[data-wheel-work].is-selected')?.dataset.workId ?? null,
+        provisional: document.querySelectorAll('#map-target [data-work].is-provisional').length,
+        detailHidden: document.querySelector('#trial-detail').hidden,
+      }));
+      const before = await state();
+      assert.ok(before.classes.includes('is-wheel-card') && !before.classes.includes('is-observation'), 'Wheel browsing shows the Wheel Card');
+      assert.equal(before.kind, 'WHEEL CARD');
+      assert.ok(before.wheelStation, 'Wheel station is selected');
+      const hoverIndex = await page.locator('#map-target [data-point-float]').evaluateAll((nodes, exclude) => nodes.findIndex(node => {
+        const work = node.closest('[data-work]');
+        if (!work || work.dataset.workId === exclude || work.classList.contains('is-inactive')) return false;
+        if (!node.href.startsWith('https://') || node.tabIndex < 0) return false;
+        const b = node.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+        return x > innerWidth * .15 && x < innerWidth * .65 && y > innerHeight * .2 && y < innerHeight * .8 && node.contains(document.elementFromPoint(x, y));
+      }), before.wheelStation);
+      assert.ok(hoverIndex >= 0, `${width}: a different unobstructed Point is available`);
+      const hoverPoint = page.locator('#map-target [data-point-float]').nth(hoverIndex);
+      const hb = await hoverPoint.boundingBox();
+      const hovered = await hoverPoint.evaluate(node => ({ id: node.closest('[data-work]').dataset.workId, title: node.closest('[data-work]').dataset.tooltipTitle }));
+      const hoverId = hovered.id;
+      assert.notEqual(hoverId, before.wheelStation);
+      await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2, { steps: 6 });
+      await page.waitForTimeout(340);
+      const during = await state();
+      assert.equal(during.hidden, false, 'hovering a Point while the Wheel is open shows its observation window');
+      assert.ok(during.classes.includes('is-observation') && !during.classes.includes('is-wheel-card'), 'Point hover shows observation while browsing');
+      assert.equal(during.kind, 'OBSERVATION');
+      assert.equal(during.title, hovered.title, 'observation shows the hovered work');
+      assert.equal(during.wheelStation, before.wheelStation, 'Wheel station unchanged by Point hover');
+      assert.equal(during.provisional, 1, 'hovered Point gets the transient provisional mark');
+      await page.mouse.move(8, 8, { steps: 5 });
+      await page.waitForTimeout(460);
+      const after = await state();
+      assert.equal(after.hidden, false, 'leaving the Point restores the Wheel Card while the Wheel stays open');
+      assert.ok(after.classes.includes('is-wheel-card') && !after.classes.includes('is-observation'), 'restored card is the Wheel Card');
+      assert.equal(after.kind, 'WHEEL CARD');
+      assert.equal(after.title, before.title, 'restored Wheel Card shows the current Wheel station work again');
+      assert.equal(after.wheelStation, before.wheelStation, 'Wheel station still unchanged');
+      assert.equal(after.provisional, 0, 'provisional mark clears when the observation hides');
+      await page.mouse.click(hb.x + hb.width / 2, hb.y + hb.height / 2);
+      await page.locator('#trial-detail').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#trial-detail').getAttribute('data-work-id'), hoverId, 'Point click during the Wheel opens that work Detail');
+      await page.keyboard.press('Escape');
+      await page.locator('#trial-detail').waitFor({ state: 'hidden' });
+      await page.waitForTimeout(180);
+      if (await toggle.getAttribute('aria-expanded') === 'true') { await toggle.click(); await page.waitForTimeout(420); }
+      const obsIndex = await page.locator('#map-target [data-point-float]').evaluateAll(nodes => nodes.findIndex(node => {
+        const work = node.closest('[data-work]');
+        if (!work || work.classList.contains('is-inactive')) return false;
+        if (!node.href.startsWith('https://') || node.tabIndex < 0) return false;
+        const b = node.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+        return x > innerWidth * .15 && x < innerWidth * .65 && y > innerHeight * .2 && y < innerHeight * .8 && node.contains(document.elementFromPoint(x, y));
+      }));
+      assert.ok(obsIndex >= 0, `${width}: a usable Point is available with the Wheel closed`);
+      const ob = await page.locator('#map-target [data-point-float]').nth(obsIndex).boundingBox();
+      await page.mouse.move(ob.x + ob.width / 2, ob.y + ob.height / 2, { steps: 6 });
+      await card.waitFor({ state: 'visible' });
+      const closedHover = await state();
+      assert.ok(closedHover.classes.includes('is-observation') && !closedHover.classes.includes('is-wheel-card'), 'Wheel-closed Point hover shows the observation window');
+      assert.equal(closedHover.kind, 'OBSERVATION');
+      await page.mouse.move(8, 8, { steps: 5 });
+      await card.waitFor({ state: 'hidden' });
+      assert.deepEqual(errors, []);
+      console.log(`PASS ${width}x${height} S-4: Wheel Card restored after Point hover/leave, Point click opens Detail, Wheel-closed hover still observes`);
+    } finally { await run.context.close(); }
+  }
+}
+
+async function suiteAudioSpeedReadout(browser, origin) {
+  const run = await bootPage(browser, origin, { width: 1440, height: 900 });
+  try {
+    const { page, errors } = run;
+    await enter(page, false);
+    await page.waitForFunction(() => Number(document.querySelector('#hud-signal').dataset.elapsed) > 3.1, null, { timeout: 15000 });
+    const read = () => page.evaluate(() => ({
+      elapsed: Number(document.querySelector('#hud-signal').dataset.elapsed),
+      time: document.querySelector('[data-hud-audio-time]').textContent,
+      speed: Number(document.querySelector('#speed-fader').value),
+    }));
+    await page.locator('[data-trial-panel="audio"]').click();
+    await page.locator('#trial-audio').waitFor({ state: 'visible' });
+    await page.locator('#speed-fader').focus();
+    const base = await read();
+    assert.equal(base.speed, 1);
+    assert.match(base.time, /^00:0[3-9] \/ \d\d:\d\d$/);
+    const t0 = Date.now();
+    await page.keyboard.press('End');
+    await page.waitForTimeout(270);
+    const at2 = await read();
+    const dt2 = (Date.now() - t0) / 1000;
+    assert.equal(at2.speed, 2, 'End sets Speed to 2');
+    assert.ok(at2.elapsed - base.elapsed <= dt2 * 2 + .55,
+      `Speed 1->2 never retroactively jumps elapsed (${base.elapsed} -> ${at2.elapsed} over ${round(dt2)}s)`);
+    assert.ok(at2.elapsed >= base.elapsed, 'elapsed is monotonic across a Speed change');
+    await page.waitForTimeout(900);
+    const at2b = await read();
+    const rate2 = (at2b.elapsed - at2.elapsed) / ((Date.now() - t0) / 1000 - dt2);
+    assert.ok(rate2 > 1.1 && rate2 < 2.9, `Speed 2 advances near 2x (measured ${round(rate2)}x)`);
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(320);
+    const at0 = await read();
+    assert.equal(at0.speed, 0, 'Home sets Speed to 0');
+    assert.ok(at0.elapsed > 3, `Speed 0 keeps mid-track elapsed instead of resetting (${at0.elapsed})`);
+    assert.ok(at0.elapsed >= at2b.elapsed - .25, `Speed 0 freezes around the previous position (${at2b.elapsed} -> ${at0.elapsed})`);
+    assert.doesNotMatch(at0.time, /^00:00 /, 'Speed 0 never shows 00:00 while mid-track');
+    await page.waitForTimeout(850);
+    const at0b = await read();
+    assert.ok(Math.abs(at0b.elapsed - at0.elapsed) <= .08, `Speed 0 freezes elapsed (${at0.elapsed} -> ${at0b.elapsed})`);
+    await page.keyboard.press('End');
+    await page.waitForTimeout(300);
+    const resume = await read();
+    assert.equal(resume.speed, 2);
+    assert.ok(resume.elapsed >= at0b.elapsed - .15 && resume.elapsed <= at0b.elapsed + 1.2,
+      `resuming from Speed 0 continues from the frozen position (${at0b.elapsed} -> ${resume.elapsed})`);
+    await page.waitForTimeout(750);
+    const resume2 = await read();
+    assert.ok(resume2.elapsed - resume.elapsed > .6 && resume2.elapsed - resume.elapsed < 2.6,
+      `resumed playback advances near 2x (${resume.elapsed} -> ${resume2.elapsed})`);
+    assert.match(resume2.time, /^\d\d:\d\d \/ \d\d:\d\d$/);
+    assert.deepEqual(errors, []);
+    console.log('PASS B-2: Signal elapsed integrates across Speed 1->2, freezes at Speed 0 without 00:00 reset, resumes from frozen position');
+  } finally { await run.context.close(); }
+}
+
 (async () => {
   const server = await startServer();
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -1457,6 +1983,11 @@ async function suiteParticlesAndA11y(browser, origin) {
     await suitePortraitOverlap(browser, origin);
     await suiteThumbnailPlaceholder(browser, origin);
     await suiteParticlesAndA11y(browser, origin);
+    await suiteTagReadoutOverlap(browser, origin);
+    await suiteDesktopFixes(browser, origin);
+    await suitePortraitKeyboardFixes(browser, origin);
+    await suiteWheelCardHover(browser, origin);
+    await suiteAudioSpeedReadout(browser, origin);
     console.log('HUD direction A final regression: all suites PASS');
   } finally {
     await browser.close();

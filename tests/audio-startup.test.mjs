@@ -123,7 +123,7 @@ function createAudioUI({ base = '/', responses = [], failDecode = false, failRes
   });
   const script = stripTypeScriptTypes(engineSource.replace(/\bexport /g, '')
     .replaceAll('import.meta.env.BASE_URL', JSON.stringify(base)));
-  const engine = vm.runInContext(`(() => { ${script}\nreturn { startAudio, togglePlayback, isAudioPlaying, getAudioVisualFrame, getMeterLevel, setVolume, setSpeed, setDelay, setReverb, setDistortion, setAudioSceneStopped }; })()`, context);
+  const engine = vm.runInContext(`(() => { ${script}\nreturn { startAudio, togglePlayback, isAudioPlaying, getAudioVisualFrame, getMeterLevel, getAudioReadout, setVolume, setSpeed, setDelay, setReverb, setDistortion, setAudioSceneStopped }; })()`, context);
   Object.assign(context, engine);
   vm.runInContext(mapScript, context, { filename: 'WorksMap.astro' });
   return { engine, overlay, button, body, tag, year, trigger, document, contexts, requests, errors, frames,
@@ -314,6 +314,38 @@ test('scene Stop holds an unfinished boot and does not override audio-only Pause
   assert.equal(context.state, 'suspended');
   assert.equal(ui.contexts.length, 1);
   assert.equal(ui.requests.length, 1);
+});
+
+test('elapsed integrates playback position across Speed changes and freezes at speed 0 without resetting', async () => {
+  const ui = createAudioUI({ responses: [ok()] });
+  await ui.engine.startAudio();
+  const [context] = ui.contexts;
+  const source = context.nodes[0];
+  source.buffer.duration = 100; // decoded duration boundary
+  // Anchor the fake AudioContext sample clock just like a real context.
+  const at = (time) => { context.currentTime = time; return ui.engine.getAudioReadout(); };
+  assert.equal(ui.engine.getAudioReadout().elapsed, 0, 'elapsed starts at 0');
+
+  assert.equal(at(3.2).elapsed.toFixed(2), '3.20', 'Speed 1 advances with AudioContext time');
+  ui.engine.setSpeed(2);
+  assert.equal(ui.engine.getAudioReadout().elapsed.toFixed(2), '3.20', 'changing Speed does not retroactively rescale elapsed');
+  assert.equal(at(3.7).elapsed.toFixed(2), '4.20', 'the next interval accrues at the new rate (0.5s * 2)');
+  assert.equal(at(4.2).elapsed.toFixed(2), '5.20', 'continued 2x progression');
+
+  ui.engine.setSpeed(0);
+  assert.equal(ui.engine.getAudioReadout().elapsed.toFixed(2), '5.20', 'Speed 0 keeps the current mid-track position');
+  assert.equal(at(6.2).elapsed.toFixed(2), '5.20', 'Speed 0 freezes elapsed instead of resetting to 0');
+  assert.equal(at(9.0).elapsed.toFixed(2), '5.20', 'frozen position does not advance while speed is 0');
+
+  ui.engine.setSpeed(1);
+  assert.equal(ui.engine.getAudioReadout().elapsed.toFixed(2), '5.20', 'resuming from Speed 0 continues from the frozen position');
+  assert.equal(at(10.0).elapsed.toFixed(2), '6.20', 'Speed 1 resumes at 1x from the frozen position');
+  ui.engine.setSpeed(2);
+  assert.equal(at(11.0).elapsed.toFixed(2), '8.20');
+  // The looping source wraps elapsed modulo the decoded duration.
+  source.buffer.duration = 8;
+  ui.engine.setSpeed(1);
+  assert.equal(ui.engine.getAudioReadout().elapsed.toFixed(2), '0.20', 'elapsed wraps modulo the real audio duration');
 });
 
 test('overlay, filter and playback clicks during initial load stay single-flight', async () => {

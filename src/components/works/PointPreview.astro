@@ -99,7 +99,7 @@ import HudIcon from '../ui/HudIcon.astro';
 <script>
   import { workThumbnail } from '../../lib/workThumbnail';
   import { dispatchArchiveSelection } from '../../lib/archiveSelectionBrowser';
-  import { archivePortraitMedia } from '../../lib/archivePortrait';
+  import { archivePortraitMedia, syncPortraitHudBottom } from '../../lib/archivePortrait';
   import { formatCoordinate } from '../../lib/archiveHud';
 
   const card = document.querySelector<HTMLElement>('#point-preview')!;
@@ -115,6 +115,8 @@ import HudIcon from '../ui/HudIcon.astro';
   const hoverMedia = matchMedia('(any-hover: hover)');
   const portrait = document.body.classList.contains('archive-rebuild') ? archivePortraitMedia() : null;
   const pointSelector = '#map-target [data-point-float]';
+  const wheelEl = document.getElementById('archive-wheel');
+  const wheelIsOpen = () => Boolean(wheelEl && !wheelEl.classList.contains('is-collapsed'));
   let origin: HTMLAnchorElement | null = null;
   let suppressed: HTMLAnchorElement | null = null;
   let wheelPreview = false;
@@ -178,6 +180,13 @@ import HudIcon from '../ui/HudIcon.astro';
       const bottomCard = card.getBoundingClientRect();
       side = bottomCard.top < anchor.bottom + 12 ? 'above' : 'below';
       card.classList.toggle('is-portrait-above', side === 'above');
+      if (side === 'above') {
+        // Clear the measured HUD column (wrapped tags, keyboard hint) instead
+        // of a fixed top that a taller readout column can grow into.
+        const hudBottom = syncPortraitHudBottom();
+        if (hudBottom > 0) card.style.setProperty('--point-card-top', `${Math.round((hudBottom + 8) * 100) / 100}px`);
+        else card.style.removeProperty('--point-card-top');
+      } else card.style.removeProperty('--point-card-top');
       if (leader) leader.hidden = true;
       placedSize = previewSize();
       return;
@@ -260,7 +269,19 @@ import HudIcon from '../ui/HudIcon.astro';
     return pos >= aMin+(bMin-aMin)*k && pos <= aMax+(bMax-aMax)*k;
   }
 
-  function hide(restore = false) {
+  // When a transient observation is dismissed while the Wheel is still open,
+  // restore the Wheel Card for the current Wheel station (S-4 contract).
+  function restoreWheelCard() {
+    if (!wheelIsOpen() || document.body.classList.contains('trial-has-drawer') ||
+        document.body.classList.contains('is-blurred')) return;
+    const stationId = document.querySelector<HTMLElement>('[data-wheel-work].is-selected')?.dataset.workId;
+    const stationPoint = stationId
+      ? points.find(point => point.closest<HTMLElement>('[data-work]')?.dataset.workId === stationId)
+      : null;
+    if (stationPoint && isLive(stationPoint)) show(stationPoint, true);
+  }
+
+  function hide(restore = false, restoreWheel = false) {
     clearClose();
     resizeTimer?.();
     const point = origin;
@@ -274,6 +295,7 @@ import HudIcon from '../ui/HudIcon.astro';
     card.scrollTop = 0;
     card.classList.remove('is-caption', 'is-portrait-above', 'is-observation', 'is-wheel-card');
     card.style.maxHeight = '';
+    card.style.removeProperty('--point-card-top');
     placedSize = null;
     if (leader) leader.hidden = true;
     showThumbnail();
@@ -287,6 +309,7 @@ import HudIcon from '../ui/HudIcon.astro';
       suppressed = point;
       point.focus({preventScroll:true});
     }
+    if (restoreWheel && hadObservation) restoreWheelCard();
   }
 
   function show(point: HTMLAnchorElement, fromWheel = false) {
@@ -294,7 +317,16 @@ import HudIcon from '../ui/HudIcon.astro';
     if (point === suppressed || !isLive(point) || document.body.classList.contains('trial-has-drawer') ||
         document.body.classList.contains('is-blurred')) return;
     if (origin === point) {
-      if (fromWheel && !wheelPreview) { wheelPreview = true; place(); }
+      if (fromWheel && !wheelPreview) {
+        const data = point.closest<HTMLElement>('[data-work]')?.dataset;
+        wheelPreview = true;
+        card.classList.remove('is-observation', 'is-caption');
+        card.classList.add('is-wheel-card');
+        if (kind) kind.textContent = 'WHEEL CARD';
+        point.closest('[data-work]')?.classList.remove('is-provisional');
+        announceObservation(false, data?.workId ?? null);
+        place();
+      }
       clearClose();
       return;
     }
@@ -341,7 +373,7 @@ import HudIcon from '../ui/HudIcon.astro';
     if (retain()) { clearClose(); return; }
     if (!closeTimer) closeTimer = after(() => {
       closeTimer = undefined;
-      if (!retain()) hide();
+      if (!retain()) hide(false, true);
     }, 160);
   }
 
@@ -364,6 +396,9 @@ import HudIcon from '../ui/HudIcon.astro';
     if (wheelPreview && target instanceof Element && target.closest('#archive-wheel')) return;
     if (origin && !origin.contains(target) && !card.contains(target)) hide();
   }, true);
+  // A real keydown is never a touch tap: clear the touch focus guard so the
+  // keyboard observation path works even right after tapping a control.
+  document.addEventListener('keydown', () => { touchUntil = 0; }, true);
   document.addEventListener('focusin', e => {
     if ((e.target as Element).closest('[data-archive-stop]')) return;
     const target = (e.target as Element).closest<HTMLAnchorElement>(pointSelector);
@@ -421,6 +456,16 @@ import HudIcon from '../ui/HudIcon.astro';
       resizeTimer = undefined;
       if (origin === point) place();
     }, 320);
+  });
+  window.addEventListener('archive-hud-bottom', event => {
+    if (!origin || card.hidden || !portrait?.matches || !card.classList.contains('is-portrait-above')) return;
+    const bottom = Number((event as CustomEvent<{ bottom?: number }>).detail?.bottom);
+    if (!Number.isFinite(bottom) || bottom <= 0) return;
+    const target = Math.round((bottom + 8) * 100) / 100;
+    const current = parseFloat(card.style.getPropertyValue('--point-card-top')) || 0;
+    // Only move down for a taller HUD; a fading keyboard hint must not make
+    // the open observation card drift upward.
+    if (target > current + 0.5) card.style.setProperty('--point-card-top', `${target}px`);
   });
   window.addEventListener('work-filters-applied', () => hide());
   window.addEventListener('archive-preview-dismiss', () => hide());
