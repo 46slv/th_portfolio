@@ -1,6 +1,6 @@
-// Real-Chrome regression for the Wheel camera centre and restored radial labels.
-// Covers Wheel closed -> open -> browsed -> closed without horizontal Graph/backdrop drift,
-// and verifies the clean Wheel labels follow the radius with per-station rotation.
+// Real-Chrome regression for the static Wheel overlay: Point Map / Graph / axis / backdrop /
+// Lissajous never move or scale across close -> open -> browse -> close, and radial labels follow
+// the arc with per-station rotation.
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
@@ -28,6 +28,8 @@ async function measure(page) {
     const ambient = document.querySelector('#trial-ambient');
     const mapStyle = getComputedStyle(map);
     const ambientStyle = getComputedStyle(ambient);
+    const lissajous = document.querySelector('#map-lissajous');
+    const lissajousStyle = getComputedStyle(lissajous);
     const controls = ['.trial-audio-launcher', '[data-trial-panel="tag"]', '[data-trial-panel="year"]',
       '[data-archive-stop]', '#site-shell > header', '.contact-bar', '#site-shell > footer'];
     const labels = [...document.querySelectorAll('[data-wheel-work]')].filter(el => {
@@ -56,8 +58,13 @@ async function measure(page) {
       plane: box(document.querySelector('.work-coordinate-plane')),
       galaxy: box(document.querySelector('#archive-galaxy')),
       ambient: box(ambient),
+      lissajous: box(lissajous),
       mapTranslate: mapStyle.translate, mapScale: mapStyle.scale, mapFilter: mapStyle.filter,
+      mapTransform: mapStyle.transform,
       ambientTranslate: ambientStyle.translate, ambientScale: ambientStyle.scale,
+      ambientTransform: ambientStyle.transform,
+      lissajousTranslate: lissajousStyle.translate, lissajousScale: lissajousStyle.scale,
+      lissajousTransform: lissajousStyle.transform,
       arc: box(arc), wheelOpen: !wheel.classList.contains('is-collapsed'),
       wheelOffset: Number(wheel.dataset.wheelOffset),
       ui: controls.map(selector => {
@@ -85,6 +92,23 @@ function scaleValue(value) {
 function deltaBox(a, b) {
   if (a === null || b === null) return a === b ? 0 : Infinity;
   return Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+}
+function checkStatic(state, idle, width, label) {
+  checkCentered(state, width, label);
+  for (const key of ['map', 'axis', 'plane', 'galaxy', 'ambient', 'lissajous']) {
+    assert.ok(deltaBox(state[key], idle[key]) < .5, `${label}: ${key} must not move or resize`);
+  }
+  assert.equal(state.lissajousTransform, idle.lissajousTransform,
+    `${label}: lissajous centre transform unchanged (${state.lissajousTransform})`);
+  assert.ok(zeroTranslate(state.mapTranslate), `${label}: map translate ${state.mapTranslate}`);
+  assert.ok(zeroTranslate(state.ambientTranslate), `${label}: ambient translate ${state.ambientTranslate}`);
+  assert.ok(zeroTranslate(state.lissajousTranslate), `${label}: lissajous translate ${state.lissajousTranslate}`);
+  near(scaleValue(state.mapScale), 1, .001, `${label}: map scale`);
+  near(scaleValue(state.ambientScale), 1, .001, `${label}: ambient scale`);
+  near(scaleValue(state.lissajousScale), 1, .001, `${label}: lissajous scale`);
+  assert.equal(state.mapTransform, 'none', `${label}: map transform is not scaled`);
+  assert.ok(state.ambientTransform === 'none' || state.ambientTransform === 'matrix(1, 0, 0, 1, 0, 0)',
+    `${label}: ambient transform is identity (${state.ambientTransform})`);
 }
 function checkCentered(state, width, label) {
   near(state.cx(state.map), width / 2, .5, `${label}: Point Map center x`);
@@ -156,11 +180,7 @@ async function exercise(browser, { width, height, touch, reducedMotion }) {
     const idle = await measure(page);
     const portraitDock = idle.portraitDock;
     if (touch) assert.ok(idle.pointerCoarse, `${name}: touch context exposes coarse pointer`);
-    checkCentered(idle, width, `${name} closed`);
-    assert.ok(zeroTranslate(idle.mapTranslate), `${name}: closed map translate ${idle.mapTranslate}`);
-    assert.ok(zeroTranslate(idle.ambientTranslate), `${name}: closed ambient translate ${idle.ambientTranslate}`);
-    near(scaleValue(idle.mapScale), 1, .001, `${name}: closed map scale`);
-    near(scaleValue(idle.ambientScale), 1, .001, `${name}: closed ambient scale`);
+    checkStatic(idle, idle, width, `${name} closed`);
     assert.equal(idle.mapFilter, 'none', `${name}: Wheel standalone never dims the Graph`);
 
     await act(toggle);
@@ -174,16 +194,7 @@ async function exercise(browser, { width, height, touch, reducedMotion }) {
     assert.equal(open.wheelOpen, true, `${name}: Wheel opens`);
     assert.equal(open.mapFilter, 'none', `${name}: Wheel standalone never blurs/dims`);
     for (const [i, state] of [...openedFrames, open].entries()) {
-      checkCentered(state, width, `${name} open frame ${i}`);
-      assert.ok(zeroTranslate(state.mapTranslate), `${name}: open map translate ${state.mapTranslate}`);
-      assert.ok(zeroTranslate(state.ambientTranslate), `${name}: open ambient translate ${state.ambientTranslate}`);
-    }
-    const expectedScale = portraitDock ? 1 : 1.08;
-    near(scaleValue(open.mapScale), expectedScale, .01, `${name}: open map scale`);
-    near(scaleValue(open.ambientScale), expectedScale, .01, `${name}: open ambient scale`);
-    if (reducedMotion === 'reduce' && !portraitDock) {
-      assert.ok(deltaBox(openedFrames[0].map, open.map) < .5, `${name}: Reduce finishes camera instantly`);
-      assert.ok(deltaBox(openedFrames[0].galaxy, open.galaxy) < .5, `${name}: Reduce finishes backdrop instantly`);
+      checkStatic(state, idle, width, `${name} open frame ${i}`);
     }
     // Fixed controls never move while the Wheel opens or closes.
     const fixedControls = portraitDock ? idle.ui.slice(0, 5) : idle.ui;
@@ -206,8 +217,6 @@ async function exercise(browser, { width, height, touch, reducedMotion }) {
         `${name}: portrait dock label stays inside the viewport`);
       near(selected.rotationDeg, 0, .01, `${name}: portrait dock label rotation`);
     } else {
-      assert.ok(open.map[2] > idle.map[2] + 1, `${name}: map close-up zoom remains optional push-in`);
-      assert.ok(open.galaxy[2] > idle.galaxy[2] + 1, `${name}: backdrop close-up zoom remains`);
       assert.ok(open.labels.length >= 3, `${name}: open Wheel shows multiple work labels`);
       const radial = checkRadial(open.labels, open.arc, open.wheelOffset, width, `${name} open`);
       const selected = open.labels.find(l => l.selected);
@@ -223,7 +232,7 @@ async function exercise(browser, { width, height, touch, reducedMotion }) {
       await page.waitForTimeout(750);
       const afterStep = await measure(page);
       assert.equal(afterStep.wheelOpen, true, `${name}: step keeps Wheel open`);
-      checkCentered(afterStep, width, `${name} after browsing`);
+      checkStatic(afterStep, idle, width, `${name} after browsing`);
       near(afterStep.wheelOffset, firstIndex + 1, .05, `${name}: station commits after step`);
       const browsed = checkRadial(afterStep.labels, afterStep.arc, afterStep.wheelOffset, width, `${name} browsed`);
       const browsedSelected = afterStep.labels.find(l => l.selected);
@@ -236,19 +245,14 @@ async function exercise(browser, { width, height, touch, reducedMotion }) {
     await page.waitForTimeout(560);
     const closed = await measure(page);
     assert.equal(closed.wheelOpen, false, `${name}: Wheel closes`);
-    checkCentered(closed, width, `${name} re-closed`);
-    assert.ok(zeroTranslate(closed.mapTranslate), `${name}: re-closed map translate ${closed.mapTranslate}`);
-    assert.ok(zeroTranslate(closed.ambientTranslate), `${name}: re-closed ambient translate ${closed.ambientTranslate}`);
-    near(scaleValue(closed.mapScale), 1, .001, `${name}: re-closed map scale`);
-    near(scaleValue(closed.ambientScale), 1, .001, `${name}: re-closed ambient scale`);
-    assert.ok(deltaBox(closed.map, idle.map) < .5, `${name}: Graph bounds restored on close`);
-    assert.ok(deltaBox(closed.galaxy, idle.galaxy) < .5, `${name}: backdrop bounds restored on close`);
+    checkStatic(closed, idle, width, `${name} re-closed`);
     for (let index = 0; index < idle.ui.length; index++) {
       if (portraitDock && index >= 5) continue;
       assert.ok(deltaBox(closed.ui[index], idle.ui[index]) < .5, `${name}: UI control ${index} restored on close`);
     }
     assert.equal(closed.mapFilter, 'none', `${name}: closed Wheel has no dim`);
     assert.deepEqual(errors, [], `${name}: no page errors`);
+    const maxFrameBoxDelta = key => round(Math.max(...[...openedFrames, open].map(s => deltaBox(s[key], idle[key]))));
     const summary = {
       name, width, height, touch, reducedMotion, pointerCoarse:idle.pointerCoarse, hoverNone:idle.hoverNone,
       portraitDock,
@@ -256,13 +260,17 @@ async function exercise(browser, { width, height, touch, reducedMotion }) {
       reclosedMapCenter:round(closed.cx(closed.map)),
       maxFrameMapCenterShift:round(Math.max(...[...openedFrames, open].map(s => Math.abs(s.cx(s.map) - width / 2)))),
       maxFrameGalaxyCenterShift:round(Math.max(...[...openedFrames, open].map(s => Math.abs(s.cx(s.galaxy) - width / 2)))),
+      maxFrameBoxDelta:Object.fromEntries(['map','axis','plane','galaxy','ambient','lissajous'].map(k => [k, maxFrameBoxDelta(k)])),
       idleMapWidth:round(idle.map[2]), openMapWidth:round(open.map[2]), closedMapWidth:round(closed.map[2]),
       idleGalaxyWidth:round(idle.galaxy[2]), openGalaxyWidth:round(open.galaxy[2]),
+      idleAmbientWidth:round(idle.ambient[2]), openAmbientWidth:round(open.ambient[2]),
+      idleLissajousWidth:round(idle.lissajous[2]), openLissajousWidth:round(open.lissajous[2]),
       openMapTranslate:open.mapTranslate, openAmbientTranslate:open.ambientTranslate,
       openMapScale:open.mapScale, openAmbientScale:open.ambientScale,
+      openLissajousScale:open.lissajousScale, openLissajousTransform:open.lissajousTransform,
       openLabelCount:open.labels.length, browse,
     };
-    console.log(`PASS ${name}: map cx ${summary.closedMapCenter} -> ${summary.openMapCenter} -> ${summary.reclosedMapCenter}, frame drift ${summary.maxFrameMapCenterShift}px, backdrop drift ${summary.maxFrameGalaxyCenterShift}px, zoom ${round(open.map[2] / idle.map[2])}x${browse ? `, radial labels ${open.labels.length} (rotated ${browse.radial.rotated}, anchor spread ${browse.radial.anchorSpread}px), browsed ${browse.firstIndex}->${browse.newIndex}` : `, portrait dock label ${open.labels.length}`}`);
+    console.log(`PASS ${name}: map cx ${summary.closedMapCenter} -> ${summary.openMapCenter} -> ${summary.reclosedMapCenter}, frame drift ${summary.maxFrameMapCenterShift}px, box delta max ${Math.max(...Object.values(summary.maxFrameBoxDelta))}px, zoom ${round(open.map[2] / idle.map[2])}x${browse ? `, radial labels ${open.labels.length} (rotated ${browse.radial.rotated}, anchor spread ${browse.radial.anchorSpread}px), browsed ${browse.firstIndex}->${browse.newIndex}` : `, portrait dock label ${open.labels.length}`}`);
     return summary;
   } finally {
     await context.close();

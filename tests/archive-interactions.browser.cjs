@@ -334,7 +334,7 @@ async function filters(run) {
   const works=await page.locator(workSelector).evaluateAll(nodes=>nodes.map(n=>({id:n.dataset.workId,
     tags:n.dataset.tags.split(',').map(s=>s.trim()).filter(Boolean),year:n.dataset.year,left:n.style.left,bottom:n.style.bottom})));
   // Compare the same closed-detail composition, after the detail exit and
-  // the Wheel camera pan have both finished.
+  // the Wheel collapse have both finished.
   await page.locator('#trial-detail').waitFor({state:'hidden'});
   await page.waitForTimeout(380);
   const graph=await page.locator('#map-target').boundingBox();

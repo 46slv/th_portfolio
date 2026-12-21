@@ -15,7 +15,12 @@ async function measure(page) {
     const box = e => { const r=e.getBoundingClientRect(); return [r.x,r.y,r.width,r.height]; };
     const visible = e => e.checkVisibility({opacityProperty:true,visibilityProperty:true}) && getComputedStyle(e).display !== 'none';
     const controls=['.trial-audio-launcher','[data-trial-panel="tag"]','[data-trial-panel="year"]','[data-archive-stop]','#site-shell > header','.contact-bar','#site-shell > footer'];
-    return {map:box($('#map-target')),sky:box($('#archive-galaxy')),ui:controls.map(s=>box($(s))),
+    const mapStyle=getComputedStyle($('#map-target')),skyStyle=getComputedStyle($('#trial-ambient'));
+    const liss=$('#map-lissajous'),lissStyle=liss?getComputedStyle(liss):null;
+    return {map:box($('#map-target')),sky:box($('#archive-galaxy')),ambient:box($('#trial-ambient')),lissajous:liss?box(liss):box($('#map-target')),ui:controls.map(s=>box($(s))),
+      mapTranslate:mapStyle.translate,mapScale:mapStyle.scale,skyTranslate:skyStyle.translate,skyScale:skyStyle.scale,
+      lissajousTranslate:lissStyle?lissStyle.translate:'none',lissajousScale:lissStyle?lissStyle.scale:'none',
+      lissajousTransform:lissStyle?lissStyle.transform:'none',
       ticks:[...document.querySelectorAll('.archive-wheel__trial-arc line')].filter(visible).length,
       arc:box($('.archive-wheel__trial-arc')),rim:visible($('.archive-wheel__arc-rim')),id:$('[data-wheel-work].is-selected')?.dataset.workId,
       mapId:$('#map-target [data-work].is-selected')?.dataset.workId,
@@ -23,6 +28,23 @@ async function measure(page) {
   });
 }
 function delta(a,b){return Math.max(...a.flat(Infinity).map((x,i)=>Math.abs(x-b.flat(Infinity)[i])));}
+const unitScale=v=>!v||v==='none'||Math.abs(parseFloat(v)-1)<.001;
+const zeroTranslate=v=>!v||v==='none'||/^0(?:px)?(?:\s+0(?:px)?)?$/.test(v.trim());
+function assertStatic(state,idle,width,label){
+  for(const key of ['map','sky','ambient','lissajous'])assert.ok(delta(state[key],idle[key])<.5,`${label}: ${key} must not move or resize`);
+  assert.ok(zeroTranslate(state.mapTranslate),`${label}: map translate ${state.mapTranslate}`);
+  assert.ok(zeroTranslate(state.skyTranslate),`${label}: backdrop translate ${state.skyTranslate}`);
+  assert.ok(zeroTranslate(state.lissajousTranslate),`${label}: lissajous translate ${state.lissajousTranslate}`);
+  assert.ok(unitScale(state.mapScale),`${label}: map scale ${state.mapScale}`);
+  assert.ok(unitScale(state.skyScale),`${label}: backdrop scale ${state.skyScale}`);
+  assert.ok(unitScale(state.lissajousScale),`${label}: lissajous scale ${state.lissajousScale}`);
+  assert.equal(state.lissajousTransform,idle.lissajousTransform,`${label}: lissajous centre transform unchanged`);
+  if(width)for(const key of ['map','sky','ambient','lissajous']){
+    const b=state[key],ib=idle[key];
+    assert.ok(Math.abs((b[0]+b[2]/2)-(ib[0]+ib[2]/2))<.5,`${label}: ${key} centre x`);
+    assert.ok(Math.abs((b[1]+b[3]/2)-(ib[1]+ib[3]/2))<.5,`${label}: ${key} centre y`);
+  }
+}
 async function exercise(browser,width,height,reducedMotion,stop=false){
   const phone=width===390;
   const context=await browser.newContext({viewport:{width,height},reducedMotion,serviceWorkers:'block',hasTouch:phone});
@@ -43,15 +65,10 @@ async function exercise(browser,width,height,reducedMotion,stop=false){
     const drift=Math.max(...[...samples,open].map(s=>delta(fixed(idle.ui),fixed(s.ui))));
     assert.ok(drift<.5,`fixed controls drifted ${drift}px`);
     assert.ok(Math.abs(idle.map[0]+idle.map[2]/2-width/2)<.5,'idle graph must be centred');
-    if(phone){assert.match(await toggle.innerText(),/Close/i);assert.ok(delta(idle.map,open.map)<.5&&delta(idle.sky,open.sky)<.5,'portrait dock must not move the world');}
+    assertStatic(idle,idle,width,'idle');
+    for(const [i,s] of [...samples,open].entries())assertStatic(s,idle,width,`open frame ${i}`);
+    if(phone){assert.match(await toggle.innerText(),/Close/i);}
     else {
-      const cx=b=>b[0]+b[2]/2;
-      assert.ok(open.map[2]>idle.map[2]+1,'map close-up');assert.ok(open.sky[2]>idle.sky[2]+1,'sky close-up');
-      assert.ok(Math.abs(cx(open.map)-width/2)<.5,'open map centre stays at viewport centre');
-      assert.ok(Math.abs(cx(open.sky)-width/2)<.5,'open sky centre stays at viewport centre');
-      assert.ok(samples.every(s=>Math.abs(cx(s.map)-width/2)<.5&&Math.abs(cx(s.sky)-width/2)<.5),'camera zoom never pans sideways');
-      if(reducedMotion==='no-preference'&&!stop) for(const key of ['sky','map']) assert.ok(samples.some(s=>s[key][2]>idle[key][2]+.3&&s[key][2]<open[key][2]-.3),`missing intermediate ${key} zoom`);
-      if(reducedMotion==='reduce'||stop)assert.ok(delta(samples[0].sky,open.sky)<.5 && delta(samples[0].map,open.map)<.5,'no camera tween on Reduce/Stop');
       // First packet over blank space in the half-disc, never over a label or track.
       const xy=await p.evaluate(()=>{const r=document.querySelector('.archive-wheel__trial-arc').getBoundingClientRect();for(const fy of [-.62,.62,0])for(const fx of [.32,.44,.57,.64]){const x=Math.floor(r.right-r.width*fx),y=Math.floor(r.y+r.height*(1+fy)/2);const e=document.elementFromPoint(x,y);if(e&&!e.closest('[data-work],button,a,[data-trial-track],[data-wheel-work],.trial-drawer,#point-preview'))return{x,y};}});
       assert.ok(xy,'no passive hit point');await p.mouse.move(xy.x,xy.y);await p.mouse.wheel(0,120);
@@ -65,12 +82,12 @@ async function exercise(browser,width,height,reducedMotion,stop=false){
       const withCard=async()=>{const scene=await measure(p);const rect=await card.boundingBox();assert.ok(rect,'card must stay open');return {...scene,card:[rect.x,rect.y,rect.width,rect.height]};};
       const cardOpen=await withCard();await toggle.click();await p.waitForTimeout(450);const cardClosed=await withCard();
       assert.ok(delta(cardOpen.card,cardClosed.card)<.5,'wheel must not reposition the open card');
-      assert.ok(cardOpen.map[2]>cardClosed.map[2]+1&&Math.abs((cardOpen.map[0]+cardOpen.map[2]/2)-(cardClosed.map[0]+cardClosed.map[2]/2))<.5,'map must zoom around a fixed centre with a card open');
-      await toggle.click();await p.waitForTimeout(450);const again=await withCard();assert.ok(delta(again.card,cardOpen.card)<.5&&delta(again.map,cardOpen.map)<.5,'card open+wheel open must be reversible');
+      assertStatic(cardClosed,cardOpen,width,'card open, Wheel closed');
+      await toggle.click();await p.waitForTimeout(450);const again=await withCard();assert.ok(delta(again.card,cardOpen.card)<.5,'Wheel open by a card leaves the card fixed');assertStatic(again,cardOpen,width,'card open, Wheel reopened');
     }
     await p.locator('#trial-detail-close').click();await card.waitFor({state:'hidden'});if(await toggle.getAttribute('aria-expanded')==='true')await toggle.click();await p.waitForTimeout(800);
-    const closed=await measure(p);assert.ok(delta(idle.map,closed.map)<.5 && delta(idle.sky,closed.sky)<.5,'close must restore world bounds');assert.equal(idle.ticks,closed.ticks);assert.deepEqual(errors,[]);
+    const closed=await measure(p);assertStatic(closed,idle,width,'closed');assert.equal(idle.ticks,closed.ticks);assert.deepEqual(errors,[]);
     return {width,height,reducedMotion,stop,html,idle,open,mid:samples.map(s=>[round(s.map[2]),round(s.sky[2])]),closed,drift};
   }finally{await context.close();}
 }
-(async()=>{const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--no-proxy-server','--mute-audio']});try{const records=[];for(const args of [[1192,1255,'no-preference'],[1440,900,'reduce'],[1024,768,'no-preference',true],[1200,500,'no-preference'],[800,1000,'reduce'],[390,844,'no-preference']]){const s=await exercise(b,...args);records.push(s);console.log(...args,'ticks',s.idle.ticks,s.open.ticks,s.closed.ticks,'zoom map/sky',round(s.open.map[2]/s.idle.map[2]),round(s.open.sky[2]/s.idle.sky[2]),'UI drift',s.drift);}if(out)fs.writeFileSync(out,JSON.stringify(records,null,2));}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--no-proxy-server','--mute-audio']});try{const records=[];for(const args of [[1192,1255,'no-preference'],[1440,900,'reduce'],[1024,768,'no-preference',true],[1200,500,'no-preference'],[800,1000,'reduce'],[390,844,'no-preference']]){const s=await exercise(b,...args);records.push(s);console.log(...args,'ticks',s.idle.ticks,s.open.ticks,s.closed.ticks,'map scale',s.open.mapScale,'translate',s.open.mapTranslate,'sky scale',s.open.skyScale,'translate',s.open.skyTranslate,'UI drift',s.drift);}if(out)fs.writeFileSync(out,JSON.stringify(records,null,2));}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1});

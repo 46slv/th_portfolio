@@ -79,33 +79,21 @@ body.archive-rebuild .main-layout > div:first-child {
     /* The reading and filter panels reserve one stable lane in both Wheel poses. */
     --archive-lane:var(--archive-wheel-lane);
     --archive-idle-lane:calc(var(--archive-rail) + var(--archive-edge) + 16px);
-    /* At narrow widths reserve room for the open labels, not just the idle graph. */
-    --archive-camera-size:min(var(--archive-graph-fit), calc(100vw - var(--archive-idle-lane) - 12px), calc((100vw - var(--archive-wheel-lane) - 24px) / var(--archive-camera-zoom)), calc((100dvh - 24px) / 1.02));
-    --archive-camera-zoom:1.08;
-    --archive-camera-scale:1;
+    /* One stable Graph box in both Wheel poses. This reserve keeps the former
+       lane margin only; the Graph itself never scales. */
+    --archive-graph-reserve:1.08;
+    --archive-camera-size:min(var(--archive-graph-fit), calc(100vw - var(--archive-idle-lane) - 12px), calc((100vw - var(--archive-wheel-lane) - 24px) / var(--archive-graph-reserve)), calc((100dvh - 24px) / 1.02));
   }
-  body.archive-rebuild:has(#archive-wheel:not(.is-collapsed)) {
-    /* Symmetric push-in only: the map centre and backdrop centre stay fixed. */
-    --archive-camera-scale:var(--archive-camera-zoom);
-  }
-  /* A stable, centred layout box; only the map and sky ride the camera.
+  /* A stable, centred layout box; the map and sky never ride the Wheel.
      Its transparent layer sits above the Wheel so a radial label passing over
      a work Point never steals that Point's target; controls/cards stay above. */
   body.archive-rebuild .main-layout > div:first-child {
     left:50%; width:var(--archive-camera-size); overflow:visible; z-index:61;
   }
-  body.archive-rebuild :is(#map-target, #trial-ambient) { transition-property:none; }
-  body.archive-rebuild #map-target {
-    translate:0px; scale:var(--archive-camera-scale);
-  }
+  body.archive-rebuild #map-target { translate:0px; scale:1; }
   body.archive-rebuild #trial-ambient {
-    /* Background zooms around the fixed viewport centre. Year owns transform. */
-    translate:0px; scale:var(--archive-camera-scale);
-  }
-  @media (prefers-reduced-motion:no-preference) {
-    body.archive-rebuild:not([data-archive-stopped]) :is(#map-target, #trial-ambient) {
-      transition:translate .32s cubic-bezier(.22,1,.36,1), scale .32s cubic-bezier(.22,1,.36,1);
-    }
+    /* The backdrop stays fixed while the Wheel opens and closes. Year owns transform. */
+    translate:0px; scale:1;
   }
 }
 body.archive-rebuild #map-target { border-color:transparent; background:transparent; }
@@ -289,7 +277,7 @@ body.archive-rebuild #trial-detail {
   body.archive-rebuild #trial-detail:not([hidden]) { width:var(--archive-detail-width); }
   body.archive-rebuild:has(#trial-detail:not([hidden])) .main-layout > div:first-child {
     left:calc((100vw + var(--archive-graph-start) - var(--archive-graph-end)) / 2);
-    max-width:calc((100vw - var(--archive-graph-start) - var(--archive-graph-end) - 32px) / var(--archive-camera-zoom));
+    max-width:calc((100vw - var(--archive-graph-start) - var(--archive-graph-end) - 32px) / var(--archive-graph-reserve));
   }
 }
 @media (max-width:600px) and (orientation:portrait) {

@@ -76,12 +76,31 @@ const server = http.createServer((req, res) => {
       const selected = page.locator('[data-wheel-work].is-selected:visible');
       const outline = () => toggle.evaluate(el=>getComputedStyle(el).outlineStyle);
       const wheel = page.locator('#archive-wheel'), graph = page.locator('#map-target');
+      const readWorld = () => page.evaluate(() => {
+        const read = sel => {
+          const el = document.querySelector(sel), s = getComputedStyle(el), r = el.getBoundingClientRect();
+          return {box:[r.x,r.y,r.width,r.height],translate:s.translate,scale:s.scale,transform:s.transform};
+        };
+        return {map:read('#map-target'),ambient:read('#trial-ambient'),lissajous:read('#map-lissajous'),galaxy:read('#archive-galaxy')};
+      });
+      const idleWorld = await readWorld();
       const idleGraph = await graph.boundingBox();
       await toggle.click(); assert.equal(await outline(),'none');
       const a = await wheel.boundingBox(), g = await graph.boundingBox();
-      const portrait = width<=600 && height>width;
+      const openWorld = await readWorld();
+      const unit = v => !v || v === 'none' || Math.abs(parseFloat(v) - 1) < .001;
+      const zero = v => !v || v === 'none' || /^0(?:px)?(?:\s+0(?:px)?)?$/.test(v.trim());
+      const boxDelta = (p, q) => Math.max(...p.map((v, i) => Math.abs(v - q[i])));
+      for (const key of ['map', 'ambient', 'lissajous', 'galaxy']) {
+        assert.ok(boxDelta(idleWorld[key].box, openWorld[key].box) < .5,
+          `open Wheel leaves ${key} completely static (no move or scale)`);
+        assert.ok(zero(openWorld[key].translate), `${key} translate stays zero (${openWorld[key].translate})`);
+        assert.ok(unit(openWorld[key].scale), `${key} scale stays 1 (${openWorld[key].scale})`);
+      }
+      assert.equal(openWorld.lissajous.transform, idleWorld.lissajous.transform, 'lissajous centre transform stays fixed');
       assert.ok(Math.abs(g.x+g.width/2-(idleGraph.x+idleGraph.width/2))<.5 && Math.abs(g.x+g.width/2-width/2)<.5,
         'open Wheel keeps the Graph centred without a sideways pan');
+      const portrait = width<=600 && height>width;
       if (portrait) assert.ok(g.y+g.height<=a.y+.5, 'portrait dock and graph lanes are separate');
       const mapCount = await page.locator('#map-target [data-work]').count();
       assert.ok(mapCount > 0);
