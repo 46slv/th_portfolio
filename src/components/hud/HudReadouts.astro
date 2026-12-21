@@ -15,7 +15,7 @@ const yearCounts = corpus.years.map(item => `${item.year}:${item.count}`).join('
 <aside id="archive-hud" aria-label="Archive telemetry">
   <section id="hud-corpus" class="hud-block hud-block--corpus" data-hud="corpus" aria-label="Archive corpus">
     <div class="hud-row hud-row--primary">
-      <span class="hud-key"><HudIcon name="corpus" size={12} /> WORKS</span>
+      <span class="hud-key"><HudIcon name="corpus" /> WORKS</span>
       <span class="hud-value" data-hud-total>{corpus.total}</span>
       <span class="hud-sep">·</span>
       <span class="hud-value" data-hud-year-range>{corpus.yearRange}</span>
@@ -34,7 +34,7 @@ const yearCounts = corpus.years.map(item => `${item.year}:${item.count}`).join('
     <span class="hud-value" data-hud-year>ALL</span>
     <span class="hud-sep">·</span>
     <span class="hud-strong"><span data-hud-matches>{corpus.total}</span> / <span data-hud-filter-total>{corpus.total}</span></span>
-    <span class="hud-empty" id="hud-empty" hidden>NO MATCHING WORKS</span>
+    <span class="hud-empty" id="hud-empty" hidden>NO MATCHING WORKS · CLEAR TAG OR YEAR</span>
   </section>
 
   <section id="hud-selection" data-hud="selection" aria-label="Selected work">
@@ -52,14 +52,14 @@ const yearCounts = corpus.years.map(item => `${item.year}:${item.count}`).join('
   </section>
 
   <section id="hud-signal" data-hud="signal" aria-label="Audio signal">
-    <span class="hud-key"><HudIcon name="signal" size={12} /> SIGNAL</span>
+    <span class="hud-key"><HudIcon name="signal" /> SIGNAL</span>
     <span class="hud-value hud-state" data-hud-audio-state>STANDBY</span>
     <span class="hud-value hud-time" data-hud-audio-time>00:00 / 00:00</span>
     <span class="hud-meter" aria-hidden="true"><i data-hud-meter style="transform:scaleX(0)"></i></span>
   </section>
 
   <section id="hud-mode" data-hud="mode" aria-label="View mode">
-    <span class="hud-key"><HudIcon name="mode" size={12} /> <span data-hud-mode>EXPLORE</span></span>
+    <span class="hud-key"><HudIcon name="mode" /> <span data-hud-mode>EXPLORE</span></span>
     <span class="hud-value" data-hud-position></span>
     <span id="hud-hint" hidden></span>
   </section>

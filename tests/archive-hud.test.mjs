@@ -104,30 +104,51 @@ test('view mode and Wheel station position derive from open panels and selected 
     { mode: 'WHEEL', position: 'WHEEL 00 / 00' });
 });
 
-test('Orbit dial stations fan around the full circle and anchor radially on the ring', () => {
+test('rejected Wheel B (orbit dial) code and styling are absent from source', () => {
+  assert.equal('orbitStationPose' in geometry, false, 'wheel geometry exports no orbit dial pose');
+  const sources = [
+    '../src/components/works/ArchiveWheel.astro',
+    '../src/components/works/wheelGeometry.ts',
+    '../src/lib/archiveWheelInput.ts',
+    '../src/pages/archive-rebuild.astro',
+    '../src/styles/archive/wheel-desktop.css',
+    '../src/styles/archive/wheel-portrait-dock.css',
+    '../src/styles/archive/hud.css',
+    '../src/styles/archive-rebuild.css',
+  ];
+  for (const file of sources) {
+    const text = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.doesNotMatch(text,
+      /orbitStationPose|insideOrbitRing|wheel-orbit|wheelShape|wheel-shape|archive-wheel__orbit|data-orbit-track|wheel=orbit/i,
+      `${file} must not carry rejected Wheel B code or selectors`);
+  }
+});
+
+test('half-arc Wheel geometry anchors stations radially on the arc and hides the opposite side', () => {
   const radius = 280;
   const station = radius - 6;
-  const selected = geometry.orbitStationPose(0, radius, 12, false);
-  assert.deepEqual(selected, { x: -station, y: 0, rotation: 0, scale: 1, opacity: 1, withinArc: true, selectable: true });
-  const step = Math.PI * 2 / 12;
-  const next = geometry.orbitStationPose(1, radius, 12, false);
+  const selected = geometry.circularStationPose(0, radius, false, true);
+  assert.equal(selected.x, -station);
+  assert.equal(selected.y, 0);
+  assert.ok(Math.abs(selected.rotation) < 1e-9);
+  assert.deepEqual({ scale: selected.scale, opacity: selected.opacity, withinArc: selected.withinArc, selectable: selected.selectable },
+    { scale: 1, opacity: 1, withinArc: true, selectable: true });
+  const step = .30;
+  const next = geometry.circularStationPose(1, radius, false, true);
   assert.ok(Math.abs(next.x - -station * Math.cos(step)) < 1e-9);
   assert.ok(Math.abs(next.y - station * Math.sin(step)) < 1e-9);
   assert.ok(Math.abs(next.rotation - -step) < 1e-9);
   assert.ok(next.selectable && next.withinArc);
-  const opposite = geometry.orbitStationPose(6, radius, 12, false);
-  assert.equal(opposite.withinArc, false, 'station beyond the half-turn is hidden');
-  assert.equal(opposite.opacity, 0);
-  const far = geometry.orbitStationPose(4, radius, 12, false);
+  const opposite = geometry.circularStationPose(6, radius, false, true);
+  assert.equal(opposite.withinArc, false, 'station beyond the half-arc is hidden');
+  assert.equal(opposite.selectable, false);
+  const far = geometry.circularStationPose(4, radius, false, true);
   assert.equal(far.selectable, false, 'outermost rendered stations stay passive');
-  // Full desk fan: 11 rendered stations cover 300 degrees around the ring.
-  const fan = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].map(d => geometry.orbitStationPose(d, radius, 12, false));
-  assert(fan.every(pose => pose.withinArc && pose.opacity >= .42));
-  assert.ok((Math.max(...fan.map(pose => pose.rotation)) - Math.min(...fan.map(pose => pose.rotation))) * 180 / Math.PI > 290);
-  // Fewer works expand around the whole dial, compact uses 10 angular slots.
-  const three = geometry.orbitStationPose(1, 100, 3, false);
-  assert.ok(Math.abs(three.rotation - -(Math.PI * 2 / 6)) < 1e-9);
-  const compact = geometry.orbitStationPose(1, 100, 99, true);
-  assert.ok(Math.abs(compact.rotation - -(Math.PI * 2 / 10)) < 1e-9);
-  assert.equal(Object.is(geometry.orbitStationPose(0, 100, 9, false).rotation, -0), false);
+  // Desktop fan: rendered stations stay inside the half-arc.
+  const fan = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map(d => geometry.circularStationPose(d, radius, false, true));
+  assert(fan.every(pose => pose.withinArc && pose.opacity > 0));
+  assert.ok((Math.max(...fan.map(pose => pose.rotation)) - Math.min(...fan.map(pose => pose.rotation))) * 180 / Math.PI > 100);
+  // Compact narrow discs fan labels farther apart.
+  const compact = geometry.circularStationPose(1, 100, true, true);
+  assert.ok(Math.abs(compact.rotation - -.90) < 1e-9);
 });

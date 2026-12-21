@@ -18,14 +18,6 @@
     --th-card-bottom: calc(var(--th-dock-bottom) + 52px);
     --th-graph-top: calc(var(--th-safe-top) + 142px);
     --th-graph-bottom: calc(var(--th-dock-bottom) + var(--th-open-dock) + 4px);
-    --th-ink: #d6e4e7;
-    --th-ink-strong: #e8f3f5;
-    --th-text: #a8bbc0;
-    --th-muted: #899da3;
-    --th-accent: #84d9e5;
-    --th-rule: rgba(134,160,167,.22);
-    --th-surface: rgba(8,14,18,.86);
-    --th-control: #071014;
     overflow: hidden !important;
   }
   body.archive-trial.archive-rebuild:has(#archive-wheel:not(.is-collapsed)) {
@@ -47,7 +39,7 @@
     margin: 0 0 2px;
     color: var(--th-ink-strong);
     font-family: var(--th-font-sans);
-    font-size: 20px;
+    font-size: var(--hud-type-display, 20px);
     font-weight: 600;
     line-height: 1.1;
     letter-spacing: .005em;
@@ -188,7 +180,7 @@
   }
   body.archive-trial.archive-rebuild #trial-audio {
     top: var(--th-panel-top);
-    max-height: calc(100dvh - var(--th-panel-top) - var(--th-dock-bottom));
+    max-height: calc(100dvh - var(--th-panel-top) - var(--th-card-bottom));
   }
   body.archive-trial.archive-rebuild #trial-audio { right: auto; width: min(360px, calc(100vw - var(--th-left) - var(--th-right))); }
   body.archive-trial.archive-rebuild #trial-detail {
@@ -314,4 +306,14 @@
     outline: 2px solid var(--th-accent);
     outline-offset: -3px;
   }
+}
+
+/* 320px phones: keep the audio drawer clear of the bottom dock row while
+   leaving only a short native scroll for the controls. */
+@media (max-width: 360px) and (orientation: portrait) {
+  body.archive-trial.archive-rebuild #trial-audio { padding-bottom: 4px; }
+  body.archive-trial.archive-rebuild .trial-audio-heading { margin-bottom: 2px; }
+  body.archive-trial.archive-rebuild #trial-audio .audio-hud { gap: 1px 12px; }
+  body.archive-trial.archive-rebuild #trial-audio #waveform-scope { height: 28px; }
+  body.archive-trial.archive-rebuild #trial-audio .control-label { line-height: 1; }
 }

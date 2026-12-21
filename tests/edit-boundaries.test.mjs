@@ -14,6 +14,8 @@ const layoutObservers = new Set([
   'body.archive-rebuild:not(:has(#archive-wheel:not(.is-collapsed), #trial-detail:not([hidden]))) .main-layout > div:first-child',
   `body.archive-trial.archive-rebuild${observesOpenWheel}`,
   `body.archive-trial.archive-rebuild${observesOpenWheel} .contact-bar`,
+  // Short portrait phones hide the duplicate HUD selection strip while the Wheel dock is open.
+  `body.archive-rebuild${observesOpenWheel} #archive-hud > #hud-selection`,
 ]);
 function foreignWheelRule(css) {
   const text = css.replace(/\/\*[\s\S]*?\*\//g,'').replace(/@import\s+[^;]+;/g,'')

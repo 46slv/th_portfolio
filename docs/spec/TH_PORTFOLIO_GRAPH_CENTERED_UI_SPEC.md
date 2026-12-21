@@ -536,31 +536,31 @@ This section supersedes older requirements that make a near-point Card the only 
 
 ---
 
-# 9. Secondary waveform / HUD information — PROVISIONAL
+# 9. Secondary waveform / HUD information — ADOPTED direction A (2026-12-21)
 
-The user is considering additional waveform/scope displays to increase HUD information density.
+HUD direction **A** was selected by the owner over B (the full-circle orbit dial). B is rejected and removed; there is no hidden B switch. `?wheel=orbit` is ignored and renders the same A view.
 
-This is not yet a required feature.
+Direction A keeps the Graph primary and adds only thin instrument layers:
 
-Reserve the right-side overlay system so a future small scope can coexist with the Work detail drawer.
+- Single-stroke SVG icons (16×16 box, 1px stroke) with micro-caps captions; no frames, tabs or bold headings on HUD controls.
+- Five persistent real-data readouts: **corpus** (works / year range / tag count / per-year counts), **filter** (active tags, year, matched/total, empty warning), **selection** (title, year, tags, real map coordinates, link kind), **signal** (real audio state, real elapsed / duration, analyser meter) and **mode** (EXPLORE / FILTER / WHEEL / DETAIL, Wheel station position or focused Point index, keyboard hint).
+- Boot overlay presents the real corpus count, year range and a typed `boot` command; it never requests audio before explicit boot.
+- Point hover/focus shows an immediate provisional highlight and an observation window (real thumbnail, title, year, tags, real coordinates, `OPEN WORK`) with a thin leader line. Clicking/Enter/tapping commits the work and opens Detail. Hover never commits selection or moves the Wheel; leaving closes the window. Touch goes straight to Detail without a hover window.
+- Tag is multi-select OR; Year is single-select AND; `ALL YEARS` clears only Year. Non-matching works remain as very faint, inert ghost particles and are excluded from counts, the Wheel list and interaction. A real zero-result combination shows quiet recovery copy (`CLEAR TAG OR YEAR`) on the map, in the filter readout and in the Wheel.
+- Star-dust population is 1392 particles (420 field + 900 arm + 72 audio-reactive), finer than the earlier 540; Reduced Motion freezes it. Cyan remains the only accent hue; the Lissajous and audio-reactive particles keep responding to audio.
+- The HUD design tokens (palette, stroke, type scale, spacing, motion) are owned by `src/styles/archive/hud.css`; `lib/archiveHud.ts` holds pure readout calculations and `lib/hudBrowser.ts` only reflects them into the DOM.
 
-For the next visual pass:
+**Audio clock constraint:** the Signal readout's elapsed time and duration come from the real decoded Web Audio `AudioBuffer.duration` and the `AudioContext` sample clock driving the single source node (`getAudioReadout()` in `lib/audio/audioEngine.ts`). They are not synthetic values. Because playback uses Web Audio rather than an `<audio>` element, the clock reflects the context/buffer timeline (modulo loop for elapsed) rather than `<audio>.currentTime`; migrating to `<audio>` is not required. Paused/Stopped states freeze the readout and failures show `UNAVAILABLE` with `00:00 / 00:00`.
 
-- do not add several independent waveforms
-- optionally include one collapsed `SCOPE` trigger or one compact monitoring strip
-- do not compete with the central Lissajous particle field
-
-The central Graph remains the primary audio visualization.
+The right-side overlay lane remains reserved so the compact audio scope and Work detail can coexist with the Wheel without covering each other. The central Graph remains the primary audio visualization.
 
 ---
 
 # 10. Archive Wheel — confirmed interaction, current geometry candidate
 
-## 10.1 Placement / shape — PROVISIONAL, next preview
+## 10.1 Placement / shape — CONFIRMED direction A
 
-The newest direction is to try a half-arc at the middle of the right edge. Align the centre of its circle with the Graph's horizontal axis and the viewport's right edge. Render the **left half of the circle inside the viewport**, about 180°, from upper to lower arc. Do not draw a filled panel, full ring, or opaque sidebar. The radius scales with viewport height and available width; exact radius, label density and mobile fallback are review choices, not approved constants.
-
-The prior lower-right quarter arc remains the v8/v9 reference and is superseded **for this preview**, not retroactively deleted. The original lower-left placement remains legacy.
+The adopted shape is the **half-arc at the middle of the right edge**: align the centre of its circle with the Graph's horizontal axis and the viewport's right edge, rendering the **left half of the circle inside the viewport** (~180°, upper to lower arc) as a single hairline rim with fading idle ticks. Do not draw a filled panel, full ring, orbit dial, or opaque sidebar. The rejected B full-circle orbit dial (`?wheel=orbit`, `wheel-orbit`, orbit SVG/CSS/geometry/input) is removed from the codebase and must not be reintroduced as a hidden mode. On portrait phones the existing Browse dock replaces the desktop half-arc. The prior lower-right quarter arc remains the v8/v9 reference and is superseded for this preview; the original lower-left placement remains legacy.
 
 ## 10.2 Closed / open — retained visual contract
 
@@ -594,6 +594,9 @@ Allowed persistent elements outside drawers:
 - Composer / Arranger label
 - minimal Contact action
 - minimal Tag/Year trigger strip during the provisional top-filter pass
+- the five direction-A HUD readouts (corpus / filter / selection / signal / mode) and thin icon+caption controls
+
+On narrow portrait phones the HUD readouts stack in one right-edge column. The selection strip yields to a bottom observation/Detail card or the open audio drawer (which already show the same work), and yields to the open Wheel dock when the viewport is short/narrow (≤360px wide or ≤620px tall) so it never overlaps the map's bottom axis label; elsewhere it stays above the dock.
 
 These must remain visually secondary to the central Graph. Keep real contact information and existing credits; the exact Contact action is open. Retain available thumbnail and credits without inventing missing values; the missing-thumbnail appearance and touch detail layout remain open.
 

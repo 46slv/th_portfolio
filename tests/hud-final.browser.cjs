@@ -1,4 +1,5 @@
-// HUD rough direction A/B regression on the built /archive-rebuild/ route.
+// HUD direction A (right-edge half-arc Wheel) final regression on the built /archive-rebuild/ route.
+// Rejected Wheel B (full-circle orbit dial) must not exist; ?wheel=orbit must render the same A.
 // Real Chrome input against an ephemeral loopback server only.
 // Run after `npm run build` with PLAYWRIGHT_CORE and CHROME_PATH set.
 const assert = require('node:assert/strict');
@@ -412,8 +413,10 @@ async function suiteFiltersGhosts(browser, origin) {
     assert.equal(state.hud.mapEmpty, true);
     assert.equal(state.hud.isEmpty, true);
     assert.match(await page.locator('#hud-empty').textContent(), /NO MATCHING WORKS/);
+    assert.match(await page.locator('#hud-empty').textContent(), /CLEAR TAG OR YEAR/);
     assert.equal(await page.locator('#map-empty').isVisible(), true);
     assert.match(await page.locator('#map-empty').textContent(), /NO WORKS MATCH/);
+    assert.match(await page.locator('#map-empty').textContent(), /CLEAR TAG OR YEAR/);
     assert.deepEqual(state.coords, coords);
 
     // Ghosts cannot open anything, even by pointer or controlled focus.
@@ -447,6 +450,7 @@ async function suiteFiltersGhosts(browser, origin) {
     await page.waitForFunction(() => document.querySelector('[data-wheel-toggle]').getAttribute('aria-expanded') === 'true');
     await page.locator('[data-wheel-empty]').waitFor({ state: 'visible' });
     assert.match(await page.locator('[data-wheel-empty]').textContent(), /No works match these filters/);
+    assert.match(await page.locator('[data-wheel-empty]').textContent(), /Clear Tag or Year/);
     assert.equal(await page.locator('[data-wheel-work].is-selected').count(), 0);
     await page.locator('#archive-wheel').focus();
     await page.keyboard.press('ArrowDown');
@@ -674,367 +678,386 @@ async function suiteObservation(browser, origin) {
   } finally { await mobile.context.close(); }
 }
 
-function rimInfo(page) {
+function wheelInfo(page) {
   return page.evaluate(() => {
     const wheel = document.querySelector('#archive-wheel');
-    const ring = document.querySelector('.archive-wheel__orbit-ring');
     const arc = document.querySelector('.archive-wheel__trial-arc');
     const box = el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
     const style = el => getComputedStyle(el);
+    const flatten = rules => [...rules].flatMap(rule => rule.cssRules ? flatten(rule.cssRules) : [rule]);
+    const allRules = [...document.styleSheets].flatMap(sheet => { try { return flatten(sheet.cssRules); } catch { return []; } });
     return {
-      htmlOrbit: document.documentElement.classList.contains('wheel-orbit'),
-      shape: document.documentElement.dataset.wheelShape,
-      ringBox: box(ring), ringDisplay: style(ring).display,
       arcBox: box(arc), arcDisplay: style(arc).display,
       rimWidth: style(document.querySelector('.archive-wheel__arc-rim')).strokeWidth,
-      orbitRimWidth: style(document.querySelector('.archive-wheel__orbit-rim')).strokeWidth,
-      orbitTicks: [...ring.querySelectorAll('line')].filter(line => style(line).display !== 'none' && style(line).stroke !== 'none').length,
+      rimOpacity: +style(document.querySelector('.archive-wheel__arc-rim')).strokeOpacity,
       tickCount: [...arc.querySelectorAll('line')].filter(line => style(line).display !== 'none').length,
-      scale: new DOMMatrix(style(ring).transform === 'none' ? undefined : style(ring).transform).a,
-      wheelBg: style(wheel).backgroundColor, wheelBgImage: style(wheel).backgroundImage,
-      ringFills: [...ring.querySelectorAll('circle')].map(circle => style(circle).fill), ringBg: style(ring).backgroundColor,
       map: box(document.querySelector('#map-target')), ambient: box(document.querySelector('#trial-ambient')),
+      galaxy: box(document.querySelector('#archive-galaxy')),
       mapFilter: style(document.querySelector('#map-target')).filter, ambientFilter: style(document.querySelector('#trial-ambient')).filter,
       mapScale: style(document.querySelector('#map-target')).scale, mapTranslate: style(document.querySelector('#map-target')).translate,
       ambientScale: style(document.querySelector('#trial-ambient')).scale, ambientTranslate: style(document.querySelector('#trial-ambient')).translate,
       bodyExpanded: document.body.classList.contains('wheel-expanded'),
       toggleExpanded: document.querySelector('[data-wheel-toggle]').getAttribute('aria-expanded'),
+      // Rejected Wheel B (orbit dial) must leave no DOM node, class, dataset or CSS rule.
+      orbitNodes: document.querySelectorAll('.archive-wheel__orbit-ring,.archive-wheel__orbit-rim,.archive-wheel__orbit-guide,.archive-wheel__orbit-track,[data-orbit-track]').length,
+      orbitClass: document.documentElement.classList.contains('wheel-orbit'),
+      wheelShape: document.documentElement.dataset.wheelShape ?? null,
+      orbitRules: allRules.filter(rule => /orbit/i.test(rule.selectorText || rule.cssText || '')).length,
+      hud: {
+        corpus: document.querySelector('#hud-corpus')?.textContent.replace(/\s+/g, ' ').trim(),
+        filter: document.querySelector('#hud-filter')?.textContent.replace(/\s+/g, ' ').trim(),
+      },
     };
   });
 }
 
-async function suiteOrbit(browser, origin) {
-  // A baseline shape at 1440x900.
+async function suiteWheelA(browser, origin) {
   const a = await bootPage(browser, origin);
   let aInfo;
   try {
     await enter(a.page, false);
-    aInfo = await rimInfo(a.page);
-    assert.equal(aInfo.htmlOrbit, false);
-    assert.equal(aInfo.shape, 'arc');
-    assert.notEqual(aInfo.arcDisplay, 'none');
-    assert.equal(aInfo.ringDisplay, 'none');
-    assert.ok(aInfo.tickCount > 0, 'idle arc has fine ticks');
-    const aIdleHud = await a.page.evaluate(() => ({
-      corpus: document.querySelector('#hud-corpus').textContent.replace(/\s+/g, ' ').trim(),
-      filter: document.querySelector('#hud-filter').textContent.replace(/\s+/g, ' ').trim(),
-      map: document.querySelector('#map-target').getBoundingClientRect().toJSON(),
-    }));
+    const aIdle = await wheelInfo(a.page);
+    assert.equal(aIdle.orbitNodes, 0, 'no rejected orbit-dial SVG or track exists in the DOM');
+    assert.equal(aIdle.orbitClass, false, 'no wheel-orbit class');
+    assert.equal(aIdle.wheelShape, null, 'no data-wheel-shape mode switch');
+    assert.equal(aIdle.orbitRules, 0, 'no orbit-dial CSS rule ships');
+    assert.notEqual(aIdle.arcDisplay, 'none');
+    assert.equal(aIdle.rimWidth, '1px', 'half-arc rim is a single hairline');
+    assert.ok(aIdle.rimOpacity <= .5, 'half-arc rim stays restrained');
+    assert.ok(aIdle.tickCount > 0, 'idle arc has fine ticks');
     await a.page.locator('[data-wheel-toggle]').click();
-    await a.page.waitForTimeout(500);
-    const aOpen = await rimInfo(a.page);
-    assert.ok(aOpen.arcBox[2] > 0);
+    await a.page.waitForTimeout(520);
+    const aOpen = await wheelInfo(a.page);
+    assert.equal(aOpen.toggleExpanded, 'true');
+    assert.equal(aOpen.bodyExpanded, true);
+    assert.ok(aOpen.arcBox[2] > 0 && aOpen.arcBox[2] < 400, 'A keeps the right-edge half-arc radius');
     assert.equal(aOpen.rimWidth, '1px');
     assert.equal(aOpen.tickCount, 0, 'open arc has no individual ticks');
-    // Latest owner rule: opening the Wheel is a pure overlay; the map/sky never zoom or move.
-    near(aOpen.map[2], aInfo.map[2], .5, 'A overlay keeps the map scale at 1');
-    near(aOpen.map[0], aInfo.map[0], .5, 'A overlay keeps map x fixed');
-    near(aOpen.ambient[2], aInfo.ambient[2], .5, 'A overlay keeps the backdrop scale at 1');
-    near(aOpen.ambient[0], aInfo.ambient[0], .5, 'A overlay keeps backdrop x fixed');
+    assert.equal(aOpen.mapFilter, 'none', 'Wheel never dims or blurs the map');
+    assert.equal(aOpen.ambientFilter, 'none');
+    // Pure overlay: the world never moves or zooms.
+    near(aOpen.map[2], aIdle.map[2], .5, 'A overlay keeps the map scale at 1');
+    near(aOpen.map[0], aIdle.map[0], .5, 'A overlay keeps map x fixed');
+    near(aOpen.ambient[2], aIdle.ambient[2], .5, 'A overlay keeps the backdrop scale at 1');
+    near(aOpen.ambient[0], aIdle.ambient[0], .5, 'A overlay keeps backdrop x fixed');
+    near(aOpen.galaxy[2], aIdle.galaxy[2], .5, 'A overlay keeps the galaxy canvas size');
     assert.ok(parseFloat(aOpen.mapScale) === 1 && parseFloat(aOpen.ambientScale) === 1, 'A keeps map/backdrop scale 1');
     assert.ok(zeroTranslate(aOpen.mapTranslate) && zeroTranslate(aOpen.ambientTranslate), 'A keeps translate 0');
     near(aOpen.map[0] + aOpen.map[2] / 2, 720, .5, 'A open map stays centered');
+    near(aOpen.ambient[0] + aOpen.ambient[2] / 2, 720, .5, 'A open backdrop stays centered');
+
+    // Radial labels fan along the half-arc; selected station is upright.
+    const labels = await a.page.evaluate(() => [...document.querySelectorAll('[data-wheel-work]')]
+      .filter(el => el.style.visibility === 'visible' && +getComputedStyle(el).opacity > .05)
+      .map(el => {
+        const s = getComputedStyle(el), m = new DOMMatrix(s.transform), r = el.getBoundingClientRect();
+        return { id: el.dataset.workId, selected: el.classList.contains('is-selected'),
+          rotation: Math.atan2(m.b, m.a) * 180 / Math.PI, box: [r.x, r.y, r.width, r.height],
+          pointer: s.pointerEvents };
+      }));
+    assert.ok(labels.length >= 3, 'open A shows a radial fan of work labels');
+    const selected = labels.find(l => l.selected);
+    assert.ok(selected, 'A selects a station');
+    near(selected.rotation, 0, .2, 'selected A label is horizontal');
+    assert.ok(Math.max(...labels.map(l => l.rotation)) - Math.min(...labels.map(l => l.rotation)) > 40,
+      'A labels rotate radially along the half-arc');
+    assert.ok(labels.every(l => l.box[0] >= -1 && l.box[0] + l.box[2] <= 1441 && l.box[1] >= -1 && l.box[1] + l.box[3] <= 901),
+      'A labels stay inside the viewport');
+    assert.equal(a.page.url().includes('wheel='), false);
     await a.page.locator('[data-wheel-toggle]').click();
     await a.page.waitForTimeout(420);
-    const aClosed = await rimInfo(a.page);
-    near(aClosed.map[2], aInfo.map[2], .5, 'A close restores map scale');
+    const aClosed = await wheelInfo(a.page);
+    near(aClosed.map[2], aIdle.map[2], .5, 'A close restores the same map box');
+    assert.equal(aClosed.tickCount, aIdle.tickCount, 'closing restores idle ticks');
     assert.deepEqual(a.errors, []);
-    aInfo = { ...aInfo, hud: aIdleHud };
+    aInfo = { idle: aIdle, open: aOpen, labels };
+    console.log('PASS A half-arc Wheel: hairline rim, radial labels, static map/backdrop, no orbit DOM/CSS');
   } finally { await a.context.close(); }
 
+  // ?wheel=orbit is ignored: the rejected B switch must render exactly A.
   const b = await bootPage(browser, origin, { query: '?wheel=orbit' });
   try {
     const { page, errors } = b;
     await enter(page, false);
-    const idle = await rimInfo(page);
-    assert.equal(idle.htmlOrbit, true, '?wheel=orbit selects shape B before paint');
-    assert.equal(idle.shape, 'orbit');
-    assert.equal(idle.arcDisplay, 'none', 'B hides the half-circle arc');
-    assert.notEqual(idle.ringDisplay, 'none');
-    assert.equal(idle.orbitTicks, 60, 'full orbit ring exposes fine radial ticks');
-    assert.ok(Math.abs(idle.ringBox[2] - idle.ringBox[3]) < .5, 'orbit dial is a true circle box');
-    assert.ok(Math.abs(idle.scale - .22) < .02, 'collapsed B is a small ring');
-    assert.equal(idle.orbitRimWidth, '1px');
-    assert.ok(Math.abs(idle.map[0] - aInfo.map[0]) < .5 && Math.abs(idle.map[2] - aInfo.map[2]) < .5, 'A and B share the same map layout');
-    const hudIdle = await page.evaluate(() => ({
-      corpus: document.querySelector('#hud-corpus').textContent.replace(/\s+/g, ' ').trim(),
-      filter: document.querySelector('#hud-filter').textContent.replace(/\s+/g, ' ').trim(),
-    }));
-    assert.equal(hudIdle.corpus, aInfo.hud.corpus, 'A/B share the same corpus readout');
-    assert.equal(hudIdle.filter, aInfo.hud.filter, 'A/B share the same filter readout');
+    const idle = await wheelInfo(page);
+    assert.equal(idle.orbitNodes, 0, '?wheel=orbit creates no orbit dial');
+    assert.equal(idle.orbitClass, false, '?wheel=orbit adds no wheel-orbit class');
+    assert.equal(idle.wheelShape, null, '?wheel=orbit sets no wheel-shape dataset');
+    assert.equal(idle.orbitRules, 0, 'no orbit CSS rule is reachable');
+    assert.notEqual(idle.arcDisplay, 'none', '?wheel=orbit still renders the A half-arc');
+    assert.equal(idle.tickCount, aInfo.idle.tickCount, '?wheel=orbit idle arc matches A');
+    assert.equal(idle.rimWidth, '1px');
+    assert.equal(idle.hud.corpus, aInfo.idle.hud.corpus, '?wheel=orbit shares the A corpus readout');
+    assert.equal(idle.hud.filter, aInfo.idle.hud.filter, '?wheel=orbit shares the A filter readout');
+    near(idle.map[0], aInfo.idle.map[0], .5, '?wheel=orbit shares the A map box');
+    near(idle.map[2], aInfo.idle.map[2], .5, '?wheel=orbit shares the A map size');
 
     const toggle = page.locator('[data-wheel-toggle]');
     await toggle.click();
     await page.waitForTimeout(520);
-    const open = await rimInfo(page);
-    assert.equal(open.toggleExpanded, 'true');
-    assert.equal(open.bodyExpanded, true);
-    assert.equal(open.arcDisplay, 'none');
-    assert.ok(Math.abs(open.scale - 1) < .01, 'open orbit ring is full size');
-    const size = open.ringBox[2];
-    assert.ok(size > 400 && size <= 600, `orbit diameter is tuned for the map (${size}px)`);
-    assert.ok(Math.abs(open.ringBox[0] + size - 1440) <= 12, 'orbit hugs the right edge');
-    assert.ok(open.ringBox[0] > 700, 'dial does not cover the left/center map');
-
-    // Hollow surface: transparent container/ring/labels, no map dim or blur.
-    assert.equal(open.wheelBg, 'rgba(0, 0, 0, 0)');
-    assert.equal(open.wheelBgImage, 'none');
-    assert.ok(open.ringFills.length >= 3 && open.ringFills.every(fill => fill === 'none'), 'every orbit circle is an unfilled outline');
-    assert.equal(open.ringBg, 'rgba(0, 0, 0, 0)');
-    assert.equal(open.mapFilter, 'none');
-    assert.equal(open.ambientFilter, 'none');
-    const blur = await page.evaluate(() => {
-      const found = [];
-      for (const el of document.querySelectorAll('*')) {
-        const s = getComputedStyle(el);
-        if ((s.filter && s.filter.includes('blur')) || s.backdropFilter !== 'none') found.push(el.id || el.className || el.tagName);
-      }
-      return found;
+    const open = await wheelInfo(page);
+    assert.equal(open.orbitNodes, 0);
+    assert.equal(open.orbitClass, false);
+    assert.equal(open.wheelShape, null);
+    assert.equal(open.orbitRules, 0);
+    assert.notEqual(open.arcDisplay, 'none', '?wheel=orbit opens the A half-arc');
+    assert.equal(open.tickCount, 0, '?wheel=orbit open arc matches A ticks');
+    near(open.arcBox[0], aInfo.open.arcBox[0], .5, '?wheel=orbit arc x matches A');
+    near(open.arcBox[1], aInfo.open.arcBox[1], .5, '?wheel=orbit arc y matches A');
+    near(open.arcBox[2], aInfo.open.arcBox[2], .5, '?wheel=orbit arc radius matches A');
+    near(open.map[2], idle.map[2], .5, '?wheel=orbit keeps map scale 1');
+    near(open.map[0], idle.map[0], .5, '?wheel=orbit keeps map x fixed');
+    near(open.ambient[2], idle.ambient[2], .5, '?wheel=orbit keeps backdrop scale 1');
+    near(open.ambient[0], idle.ambient[0], .5, '?wheel=orbit keeps backdrop x fixed');
+    assert.ok(parseFloat(open.mapScale) === 1 && parseFloat(open.ambientScale) === 1);
+    assert.ok(zeroTranslate(open.mapTranslate) && zeroTranslate(open.ambientTranslate));
+    const labels = await page.evaluate(() => [...document.querySelectorAll('[data-wheel-work]')]
+      .filter(el => el.style.visibility === 'visible' && +getComputedStyle(el).opacity > .05)
+      .map(el => { const r = el.getBoundingClientRect(); return [el.dataset.workId, el.classList.contains('is-selected'), r.x, r.y, r.width, r.height]; }));
+    assert.equal(labels.length, aInfo.labels.length, '?wheel=orbit renders the same label fan as A');
+    labels.forEach((label, i) => {
+      const a = aInfo.labels[i];
+      assert.equal(label[0], a.id, `label ${i} id matches A`);
+      assert.equal(label[1], a.selected, `label ${i} selection matches A`);
+      for (let k = 0; k < 4; k++) near(label[2 + k], a.box[k], .5, `label ${i} box[${k}] matches A`);
     });
-    assert.deepEqual(blur, [], 'B uses no blur or backdrop-filter anywhere');
-    const labelSurface = await page.locator(selectShown).evaluate(el => {
-      const s = getComputedStyle(el);
-      return { bg: s.backgroundColor, img: s.backgroundImage, border: s.borderLeftWidth, shadow: s.boxShadow };
-    });
-    assert.equal(labelSurface.bg, 'rgba(0, 0, 0, 0)');
-    assert.equal(labelSurface.img, 'none');
-    assert.equal(labelSurface.border, '0px');
-    assert.equal(labelSurface.shadow, 'none');
-
-    // Opening the Wheel never moves or zooms the map/backdrop (both A and B).
-    near(open.map[2], idle.map[2], .5, 'B keeps map scale at 1');
-    near(open.map[0], idle.map[0], .5, 'B keeps map x fixed');
-    near(open.ambient[2], idle.ambient[2], .5, 'B keeps backdrop scale at 1');
-    near(open.ambient[0], idle.ambient[0], .5, 'B keeps backdrop x fixed');
-    assert.ok(parseFloat(open.mapScale) === 1 && parseFloat(open.ambientScale) === 1, 'B keeps map/backdrop scale 1');
-    assert.ok(zeroTranslate(open.mapTranslate) && zeroTranslate(open.ambientTranslate), 'B keeps translate 0');
-    near(open.map[0] + open.map[2] / 2, 720, .5, 'B map center x fixed');
-    near(open.ambient[0] + open.ambient[2] / 2, 720, .5, 'B backdrop center x fixed');
-
-    // Radial labels fan around the full ring (selected at the left anchor, multiple angles).
-    const labels = await page.evaluate(() => {
-      const ring = document.querySelector('.archive-wheel__orbit-ring').getBoundingClientRect();
-      const cx = ring.x + ring.width / 2, cy = ring.y + ring.height / 2, R = ring.width / 2;
-      return [...document.querySelectorAll('[data-wheel-work]')].filter(el => el.style.visibility === 'visible' && +getComputedStyle(el).opacity > .05).map(el => {
-        const s = getComputedStyle(el), m = new DOMMatrix(s.transform);
-        return { id: el.dataset.workId, selected: el.classList.contains('is-selected'),
-          rotation: Math.atan2(m.b, m.a) * 180 / Math.PI, e: m.e, f: m.f,
-          anchorX: cx + m.e, anchorY: cy + m.f + el.offsetHeight / 2, height: el.offsetHeight,
-          pointer: s.pointerEvents, bx: el.getBoundingClientRect().toJSON() };
-      });
-    });
-    assert.ok(labels.length >= 5, 'orbit open shows a radial fan of labels');
-    const selected = labels.find(label => label.selected);
-    assert.ok(selected, 'orbit selects a station');
-    near(selected.rotation, 0, .2, 'selected orbit label is horizontal');
-    near(selected.anchorX, open.ringBox[0] + size / 2 - (size / 2 - 6), .5, 'selected label anchors on the left ring point');
-    near(selected.anchorY, open.ringBox[1] + size / 2, .5, 'selected label anchors at ring center y');
-    const rotations = labels.map(l => l.rotation);
-    assert.ok(Math.max(...rotations) - Math.min(...rotations) > 60, 'labels rotate radially around the ring');
-    assert.ok(labels.some(l => !l.selected && Math.abs(l.rotation) > 20), 'neighbor labels fan at radial angles');
-    assert.ok(labels.every(label => label.pointer === 'auto' || !label.selected), 'outermost labels remain passive');
-
-    const ringBox = open.ringBox;
-    const center = { x: ringBox[0] + ringBox[2] / 2, y: ringBox[1] + ringBox[3] / 2 };
-    const radius = ringBox[2] / 2;
-
-    // Hollow interior: pointer events pass through the transparent centre and inner disc.
-    const hollow = await page.evaluate(({ cx, cy, r }) => {
-      const inside = [];
-      for (const [dx, dy] of [[0, 0], [r * .2, 0], [-r * .2, 0], [0, -r * .2], [0, r * .2], [r * .12, -r * .14]]) {
-        const el = document.elementFromPoint(Math.floor(cx + dx), Math.floor(cy + dy));
-        inside.push({ el: el?.id || el?.className || el?.tagName, wheel: Boolean(el?.closest?.('#archive-wheel')) });
-      }
-      return inside;
-    }, { cx: center.x, cy: center.y, r: radius });
-    assert.ok(hollow.every(hit => hit.wheel === false), 'orbit interior passes pointer events through: ' + JSON.stringify(hollow));
-
-    // Wheel input only on the ring: centre scroll is not consumed; ring scroll is.
-    const offsetBefore = await page.evaluate(() => Number(document.querySelector('#archive-wheel').dataset.wheelOffset));
-    await page.mouse.move(Math.floor(center.x), Math.floor(center.y));
-    await page.mouse.wheel(0, 110);
-    await page.waitForTimeout(220);
-    let log = await page.evaluate(() => window.__wheelLog.at(-1));
-    assert.equal(log.trusted, true);
-    assert.equal(log.prevented, false, 'wheel over the hollow center is never captured');
-    assert.equal(await page.evaluate(() => Number(document.querySelector('#archive-wheel').dataset.wheelOffset)), offsetBefore);
-
-    // Find an exposed circumference point (rightmost at the initial station has no label).
-    const ringPoint = await page.evaluate(({ cx, cy, r }) => {
-      for (const angle of [0, .5, 1, Math.PI, Math.PI * .75, -Math.PI * .75, Math.PI * .25, -Math.PI * .25]) {
-        for (const radiusOffset of [0, -2, 2, -4, 4]) {
-          const x = Math.floor(cx + (r + radiusOffset) * Math.cos(angle));
-          const y = Math.floor(cy + (r + radiusOffset) * Math.sin(angle));
-          const el = document.elementFromPoint(x, y);
-          if (el?.hasAttribute?.('data-orbit-track')) return { x, y };
-        }
-      }
-      return null;
-    }, { cx: center.x, cy: center.y, r: radius });
-    assert.ok(ringPoint, 'orbit circumference has an exposed interactive track');
-    await page.mouse.move(ringPoint.x, ringPoint.y);
-    const logCount = await page.evaluate(() => window.__wheelLog.length);
-    await page.mouse.wheel(0, 110);
-    await page.waitForFunction(count => window.__wheelLog.length > count && window.__wheelLog.at(-1).checked, logCount);
-    log = await page.evaluate(() => window.__wheelLog.at(-1));
-    assert.equal(log.trusted, true);
-    assert.equal(log.prevented, true, 'wheel on the orbit ring is consumed');
-    assert.equal(log.target, 'wheel');
-    await page.waitForTimeout(700);
-    const afterRing = await page.evaluate(() => ({
-      offset: Number(document.querySelector('#archive-wheel').dataset.wheelOffset),
-      selected: document.querySelector('[data-wheel-work].is-selected')?.dataset.wheelIndex,
-      pos: document.querySelector('[data-hud-position]').textContent,
-      total: document.querySelector('[data-wheel-filter-total]')?.textContent ?? document.querySelectorAll('[data-wheel-work]:not(.is-hidden)').length,
-    }));
-    assert.ok(afterRing.offset > offsetBefore + .5, 'ring wheel advances the station');
-    assert.equal(afterRing.pos, `WHEEL ${String(Number(afterRing.selected) + 1).padStart(2, '0')} / ${String(afterRing.total).padStart(2, '0')}`);
-
-    // Map operations inside the hollow dial remain reachable: click a real Point inside.
-    const innerPoint = await page.evaluate(({ cx, cy, r }) => {
-      for (const node of document.querySelectorAll('#map-target [data-point-float]')) {
-        const b = node.getBoundingClientRect(), x = Math.floor(b.x + b.width / 2), y = Math.floor(b.y + b.height / 2);
-        const dist = Math.hypot(x - cx, y - cy);
-        if (dist > r * .95 || dist < r * .16) continue;
-        const hit = document.elementFromPoint(x, y);
-        if (hit && !hit.closest('#archive-wheel') && hit.closest('[data-work]')) {
-          return { x, y, id: hit.closest('[data-work]').dataset.workId, title: hit.closest('[data-work]').dataset.tooltipTitle };
-        }
-      }
-      return null;
-    }, { cx: center.x, cy: center.y, r: radius });
-    assert.ok(innerPoint, 'a real Point centre sits inside the clear hollow interior of the orbit dial');
-    await page.mouse.click(innerPoint.x, innerPoint.y);
-    await page.locator('#trial-detail').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#trial-detail').getAttribute('data-work-id'), innerPoint.id, 'a Point under the hollow dial opens Detail');
-    assert.equal(await page.locator('#trial-detail-title').textContent(), innerPoint.title);
-    await page.keyboard.press('Escape');
-    await page.locator('#trial-detail').waitFor({ state: 'hidden' });
-    await page.waitForTimeout(100);
-
-    // Ring drag rotates the dial; the click action on a selected label opens Detail.
-    const dragPoint = await page.evaluate(({ cx, cy, r }) => {
-      for (const angle of [0, Math.PI, 1, -1, 2, -2, .5, -.5]) {
-        for (const dr of [0, -3, 3]) {
-          const x = Math.floor(cx + (r + dr) * Math.cos(angle)), y = Math.floor(cy + (r + dr) * Math.sin(angle));
-          if (document.elementFromPoint(x, y)?.hasAttribute?.('data-orbit-track')) return { x, y };
-        }
-      }
-      return null;
-    }, { cx: center.x, cy: center.y, r: radius });
-    assert.ok(dragPoint, 'exposed orbit track accepts drag');
-    const beforeDrag = await page.locator(selectShown).getAttribute('data-work-id');
-    await page.mouse.move(dragPoint.x, dragPoint.y);
-    await page.mouse.down();
-    await page.mouse.move(dragPoint.x, dragPoint.y - 76, { steps: 8 });
-    await page.waitForTimeout(160);
-    await page.mouse.up();
-    await page.waitForTimeout(650);
-    const afterDrag = await page.locator(selectShown).getAttribute('data-work-id');
-    assert.notEqual(afterDrag, beforeDrag, 'real drag on the orbit ring advances the station');
-    const label = page.locator(selectShown);
-    await label.click();
-    await page.locator('#trial-detail').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#trial-detail').getAttribute('data-work-id'), afterDrag);
-    assert.equal(await page.locator('#point-preview').isVisible(), false, 'explicit label activation opens Detail instead of the observation card');
-    await page.keyboard.press('Escape');
-    await page.locator('#trial-detail').waitFor({ state: 'hidden' });
-    await page.waitForTimeout(120);
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'first Escape only dismisses Detail');
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(420);
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'second Escape collapses the orbit dial');
-    const collapsed = await rimInfo(page);
-    assert.ok(Math.abs(collapsed.scale - .22) < .03, 'collapsed orbit shrinks to the quiet ring');
-    near(collapsed.map[2], idle.map[2], .5, 'closing B restores the same map box');
-    await page.locator('[data-wheel-toggle]').focus();
-    assert.ok(await page.evaluate(() => getComputedStyle(document.querySelector('[data-wheel-toggle]')).outlineStyle !== 'none' ||
-      getComputedStyle(document.activeElement).outlineStyle === 'solid' || document.activeElement === document.querySelector('[data-wheel-toggle]')));
-
-    // Step controls and Next/Prev keep the orbit open and the map fixed.
     await toggle.click();
     await page.waitForTimeout(420);
-    const stepBefore = await page.locator(selectShown).getAttribute('data-work-id');
-    await page.locator('[data-wheel-step="1"]').click();
-    await page.waitForTimeout(650);
-    assert.notEqual(await page.locator(selectShown).getAttribute('data-work-id'), stepBefore);
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-    const openAgain = await rimInfo(page);
-    near(openAgain.map[0], idle.map[0], .5, 'B map never shifts while browsing');
-    near(openAgain.map[2], idle.map[2], .5, 'B map never zooms while browsing');
-    await toggle.click();
-    await page.waitForTimeout(320);
-
-    // Same HUD features in B: multi-tag OR readout + Point observation window.
-    const works = await worksFromDom(page);
-    const tags = [...new Set(works.flatMap(w => w.tags))].sort();
-    const aTag = tags.find(tag => works.filter(w => w.tags.includes(tag)).length > 1 && works.filter(w => w.tags.includes(tag)).length < works.length);
-    const bTag = tags.find(tag => tag !== aTag && works.some(w => w.tags.includes(tag) && !w.tags.includes(aTag)) && works.some(w => w.tags.includes(aTag) && !w.tags.includes(tag)));
-    assert.ok(aTag && bTag, 'real tags in B');
-    await activate(page, '[data-trial-panel="tag"]', false);
-    await activate(page, `[data-filter-tag="${aTag}"]`, false);
-    await activate(page, `[data-filter-tag="${bTag}"]`, false);
-    const expectedB = new Set(works.filter(w => w.tags.includes(aTag) || w.tags.includes(bTag)).map(w => w.id));
-    assert.equal(await page.locator('#hud-filter').getAttribute('data-matched'), String(expectedB.size));
-    assert.equal(await page.locator('[data-hud-tags]').textContent(), `${aTag} + ${bTag}`);
-    assert.deepEqual(await page.locator('#map-target [data-work]:not(.is-inactive)').evaluateAll(nodes => nodes.map(n => n.dataset.workId).sort()),
-      [...expectedB].sort(), 'B uses the same OR filter');
-    await activate(page, `[data-filter-tag="${aTag}"]`, false);
-    await activate(page, `[data-filter-tag="${bTag}"]`, false);
-    await activate(page, '[data-filter-tag="__all__"]', false);
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(120);
-
-    // Observation window in B.
-    await page.waitForTimeout(250);
-    const point = await usablePoint(page);
-    const pb = await point.boundingBox();
-    await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2);
-    await page.locator('#point-preview').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#point-preview').evaluate(el => el.classList.contains('is-observation')), true);
-    assert.equal(await page.locator('#hud-selection').getAttribute('data-source'), 'observation');
-    await page.mouse.move(5, 5);
-    await page.locator('#point-preview').waitFor({ state: 'hidden' });
-
-    // A/B same functional HUD: audio readout is live in B too.
-    await page.waitForFunction(() => document.querySelector('[data-hud-audio-state]').textContent === 'LIVE');
+    const closed = await wheelInfo(page);
+    near(closed.map[2], idle.map[2], .5, '?wheel=orbit closes back to the same map');
     assert.deepEqual(errors, []);
-    console.log(`PASS B ?wheel=orbit: hollow full-circle dial (${round(size)}px), transparent inner pass-through, ring-only wheel/drag/click, map fixed, shared HUD/filters/observation`);
+    console.log('PASS ?wheel=orbit is ignored and renders the same A half-arc Wheel (no hidden B mode)');
   } finally { await b.context.close(); }
 
-  // B on portrait phone keeps the existing dock.
+  // ?wheel=orbit on the portrait phone keeps the existing A dock, no orbit remnants.
   const mobile = await bootPage(browser, origin, { width: 390, height: 844, touch: true, query: '?wheel=orbit' });
   try {
     const { page } = mobile;
-    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('wheel-orbit')), true);
     await enter(page, true);
     const dock = await page.evaluate(() => {
-      const ring = document.querySelector('.archive-wheel__orbit-ring'), arc = document.querySelector('.archive-wheel__trial-arc');
       const toggle = document.querySelector('[data-wheel-toggle]');
       const b = toggle.getBoundingClientRect();
-      return { ring: getComputedStyle(ring).display, arc: getComputedStyle(arc).display,
+      const flatten = rules => [...rules].flatMap(rule => rule.cssRules ? flatten(rule.cssRules) : [rule]);
+      const allRules = [...document.styleSheets].flatMap(sheet => { try { return flatten(sheet.cssRules); } catch { return []; } });
+      return {
+        orbitClass: document.documentElement.classList.contains('wheel-orbit'),
+        wheelShape: document.documentElement.dataset.wheelShape ?? null,
+        orbitNodes: document.querySelectorAll('.archive-wheel__orbit-ring,.archive-wheel__orbit-rim,.archive-wheel__orbit-guide,.archive-wheel__orbit-track,[data-orbit-track]').length,
+        orbitRules: allRules.filter(rule => /orbit/i.test(rule.selectorText || rule.cssText || '')).length,
+        arc: getComputedStyle(document.querySelector('.archive-wheel__trial-arc')).display,
         word: toggle.querySelector('.line-action__word:not([style*="none"])')?.innerText || toggle.innerText,
-        toggle: [b.width, b.height], map: document.querySelector('#map-target').getBoundingClientRect().toJSON() };
+        toggle: [b.width, b.height],
+      };
     });
-    assert.equal(dock.ring, 'none', 'portrait dock hides the desktop orbit ring');
-    assert.equal(dock.arc, 'none');
+    assert.equal(dock.orbitClass, false);
+    assert.equal(dock.wheelShape, null);
+    assert.equal(dock.orbitNodes, 0);
+    assert.equal(dock.orbitRules, 0);
+    assert.equal(dock.arc, 'none', 'portrait dock hides the desktop half-arc as A does');
     assert.ok(dock.toggle[0] >= 44 && dock.toggle[1] >= 44);
     assert.match(dock.word, /BROWSE WORKS/i);
     const toggle = page.locator('[data-wheel-toggle]');
     await toggle.tap();
     await page.waitForTimeout(450);
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'portrait B still opens its dock');
-    assert.equal(await page.locator('[data-page-open]').count(), 0);
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'portrait ?wheel=orbit opens the A dock');
     const selectedItem = page.locator('[data-wheel-work].is-selected');
     await selectedItem.waitFor({ state: 'visible' });
     assert.ok(await selectedItem.evaluate(el => el.getBoundingClientRect().width > 0));
-    await selectedItem.tap();
+    assert.deepEqual(mobile.errors, []);
+    console.log('PASS portrait ?wheel=orbit: same A dock, no orbit remnants');
+  } finally { await mobile.context.close(); }
+}
+
+async function suiteResponsive(browser, origin) {
+  // 1097x887 mouse: HUD stays inside the viewport, tap targets hold, observation stays reachable.
+  const mid = await bootPage(browser, origin, { width: 1097, height: 887 });
+  try {
+    const { page, errors } = mid;
+    await enter(page, false);
+    const layout = await page.evaluate(() => {
+      const box = el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+      const hudOverflow = [...document.querySelectorAll('#archive-hud *')].filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && (r.left < -.5 || r.right > innerWidth + .5 || r.top < -.5 || r.bottom > innerHeight + .5);
+      }).length;
+      const targets = ['[data-trial-panel="audio"]', '[data-trial-panel="tag"]', '[data-trial-panel="year"]', '[data-wheel-toggle]', '[data-archive-stop]']
+        .map(selector => { const b = box(document.querySelector(selector)); return { selector, width: b[2], height: b[3] }; });
+      return { hudOverflow, targets, sections: ['corpus', 'filter', 'selection', 'signal', 'mode'].map(name => Boolean(document.querySelector(`[data-hud="${name}"]`))) };
+    });
+    assert.equal(layout.hudOverflow, 0, '1097 HUD never clips outside the viewport');
+    assert.deepEqual(layout.sections, [true, true, true, true, true]);
+    for (const target of layout.targets) {
+      assert.ok(target.width >= 44 && target.height >= 44, `${target.selector} keeps a 44px tap target at 1097`);
+    }
+    const point = await usablePoint(page);
+    const pb = await point.boundingBox();
+    await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2);
+    await page.locator('#point-preview').waitFor({ state: 'visible' });
+    await page.waitForTimeout(320);
+    const card = await page.locator('#point-preview').boundingBox();
+    assert.ok(card.x >= 0 && card.y >= 0 && card.x + card.width <= 1097 && card.y + card.height <= 887, 'observation window stays inside 1097 viewport');
+    const box1 = await page.locator('#point-preview').boundingBox();
+    const right = box1.x > pb.x + pb.width / 2;
+    const edge = { x: right ? box1.x + 4 : box1.x + box1.width - 4, y: Math.min(Math.max(pb.y + pb.height / 2, box1.y + 8), box1.y + box1.height - 8) };
+    const midPoint = { x: ((pb.x + pb.width / 2) + edge.x) / 2 + 14, y: ((pb.y + pb.height / 2) + edge.y) / 2 + 9 };
+    await page.mouse.move(midPoint.x, midPoint.y, { steps: 10 });
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#point-preview').isVisible(), true, '1097 diagonal travel keeps the observation window');
+    await page.mouse.move(5, 5, { steps: 8 });
+    await page.locator('#point-preview').waitFor({ state: 'hidden' });
+    await page.locator('[data-wheel-toggle]').click();
+    await page.waitForTimeout(480);
+    const wheelLabels = await page.evaluate(() => [...document.querySelectorAll('[data-wheel-work]')]
+      .filter(el => el.style.visibility === 'visible' && +getComputedStyle(el).opacity > .05)
+      .map(el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
+    assert.ok(wheelLabels.length >= 3, '1097 open Wheel shows radial labels');
+    assert.ok(wheelLabels.every(([x, y, w, h]) => x >= -1 && x + w <= 1098 && y >= -1 && y + h <= 888), '1097 Wheel labels stay inside the viewport');
+    await page.locator('[data-wheel-toggle]').click();
+    assert.deepEqual(errors, []);
+    console.log('PASS 1097 responsive HUD: no overflow, 44px targets, observation diagonal, labels in viewport');
+  } finally { await mid.context.close(); }
+
+  // 390x844 touch: bottom cards replace the duplicate selection strip; Wheel dock keeps it above the map.
+  const phone = await bootPage(browser, origin, { width: 390, height: 844, touch: true });
+  try {
+    const { page, errors } = phone;
+    await enter(page, true);
+    const hud = await page.evaluate(() => ({
+      overflow: [...document.querySelectorAll('#archive-hud *')].filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && (r.left < -.5 || r.right > innerWidth + .5 || r.top < -.5 || r.bottom > innerHeight + .5);
+      }).length,
+      targets: ['[data-trial-panel="audio"]', '[data-trial-panel="tag"]', '[data-trial-panel="year"]', '[data-wheel-toggle]', '[data-archive-stop]']
+        .map(selector => { const r = document.querySelector(selector).getBoundingClientRect(); return [selector, r.width, r.height]; }),
+    }));
+    assert.equal(hud.overflow, 0, '390 HUD never clips outside the viewport');
+    for (const [selector, width, height] of hud.targets) assert.ok(width >= 44 && height >= 44, `${selector} keeps a 44px tap target at 390`);
+    const point = await usablePoint(page);
+    const pb = await point.boundingBox();
+    await point.focus();
+    await page.locator('#point-preview').waitFor({ state: 'visible' });
+    await page.waitForTimeout(250);
+    const card = await page.locator('#point-preview').boundingBox();
+    assert.ok(card.x >= 0 && card.y >= 0 && card.x + card.width <= 390.5 && card.y + card.height <= 844.5, '390 observation caption stays inside the viewport');
+    assert.equal(await page.locator('#hud-selection').evaluate(el => getComputedStyle(el).display), 'none',
+      '390 observation card replaces the duplicate HUD selection strip');
+    await page.keyboard.press('Escape');
+    await page.locator('#point-preview').waitFor({ state: 'hidden' });
+    await point.evaluate(el => el.blur());
+    await page.touchscreen.tap(pb.x + pb.width / 2, pb.y + pb.height / 2);
     await page.locator('#trial-detail').waitFor({ state: 'visible' });
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#hud-selection').evaluate(el => getComputedStyle(el).display), 'none',
+      '390 Detail card replaces the duplicate HUD selection strip');
     await page.locator('#trial-detail-close').tap();
     await page.locator('#trial-detail').waitFor({ state: 'hidden' });
-    assert.deepEqual(mobile.errors, []);
-    console.log('PASS B portrait: existing mobile dock retained for ?wheel=orbit');
-  } finally { await mobile.context.close(); }
+    await page.waitForTimeout(200);
+    const selection = await page.locator('#hud-selection').evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return { display: getComputedStyle(el).display, source: el.dataset.source, bottom: r.bottom };
+    });
+    assert.equal(selection.display, 'block', '390 selection strip returns after closing Detail');
+    assert.equal(selection.source, 'selected');
+    assert.ok(selection.bottom <= 844 - 52, '390 selection strip stays above the bottom dock row');
+    const toggle = page.locator('[data-wheel-toggle]');
+    await toggle.tap();
+    await page.waitForTimeout(500);
+    const wheelSelection = await page.evaluate(() => {
+      const selection = document.querySelector('#hud-selection'), map = document.querySelector('#map-target');
+      const s = selection.getBoundingClientRect(), m = map.getBoundingClientRect();
+      return { display: getComputedStyle(selection).display, top: s.top, mapBottom: m.bottom };
+    });
+    assert.equal(wheelSelection.display, 'block', '390 open dock keeps the selection readout above it');
+    assert.ok(wheelSelection.top >= wheelSelection.mapBottom - .5, '390 dock selection readout never covers the map bottom');
+    await toggle.tap();
+    assert.deepEqual(errors, []);
+    console.log('PASS 390 portrait HUD: no overflow, 44px targets, card/selection rules, dock clearance');
+  } finally { await phone.context.close(); }
+
+  // 320x570 touch: empty copy wraps inside the viewport, panels clear the dock, short phone hides duplicate selection.
+  const small = await bootPage(browser, origin, { width: 320, height: 570, touch: true });
+  try {
+    const { page, errors } = small;
+    await enter(page, true);
+    const hud = await page.evaluate(() => ({
+      overflow: [...document.querySelectorAll('#archive-hud *')].filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && (r.left < -.5 || r.right > innerWidth + .5 || r.top < -.5 || r.bottom > innerHeight + .5);
+      }).length,
+      targets: ['[data-trial-panel="audio"]', '[data-trial-panel="tag"]', '[data-trial-panel="year"]', '[data-wheel-toggle]', '[data-archive-stop]']
+        .map(selector => { const r = document.querySelector(selector).getBoundingClientRect(); return [selector, r.width, r.height]; }),
+    }));
+    assert.equal(hud.overflow, 0, '320 HUD never clips outside the viewport');
+    for (const [selector, width, height] of hud.targets) assert.ok(width >= 44 && height >= 44, `${selector} keeps a 44px tap target at 320`);
+    const point = await usablePoint(page);
+    const pb = await point.boundingBox();
+    await page.touchscreen.tap(pb.x + pb.width / 2, pb.y + pb.height / 2);
+    await page.locator('#trial-detail').waitFor({ state: 'visible' });
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#hud-selection').evaluate(el => getComputedStyle(el).display), 'none', '320 Detail replaces the duplicate selection strip');
+    const detailBox = await page.locator('#trial-detail').boundingBox();
+    assert.ok(detailBox.y + detailBox.height <= 570 - 52, '320 Detail stops above the bottom dock row');
+    await page.locator('#trial-detail-close').tap();
+    await page.locator('#trial-detail').waitFor({ state: 'hidden' });
+    await page.waitForTimeout(200);
+    const toggle = page.locator('[data-wheel-toggle]');
+    await toggle.tap();
+    await page.waitForTimeout(450);
+    assert.equal(await page.locator('#hud-selection').evaluate(el => getComputedStyle(el).display), 'none', '320 open dock hides the duplicate selection strip');
+    await toggle.tap();
+    await page.waitForTimeout(300);
+    // Audio panel stops above the dock row at 320.
+    await page.locator('[data-trial-panel="audio"]').tap();
+    await page.locator('#trial-audio').waitFor({ state: 'visible' });
+    const audioBox = await page.locator('#trial-audio').boundingBox();
+    assert.ok(audioBox.y + audioBox.height <= 570 - 52 + .5, '320 audio drawer clears the bottom dock row');
+    await page.locator('.trial-audio-close').tap();
+    await page.locator('#trial-audio').waitFor({ state: 'hidden' });
+    // Multi-tag strip keeps the first active tag visible.
+    const works = await worksFromDom(page);
+    const tags = [...new Set(works.flatMap(w => w.tags))].sort();
+    const tagA = tags.find(tag => works.filter(w => w.tags.includes(tag)).length > 2 && works.filter(w => w.tags.includes(tag)).length < works.length);
+    const tagB = tags.find(tag => tag !== tagA && works.some(w => w.tags.includes(tag) && !w.tags.includes(tagA)));
+    assert.ok(tagA && tagB);
+    await page.locator('[data-trial-panel="tag"]').tap();
+    await page.locator(`[data-filter-tag="${tagA}"]`).tap();
+    await page.locator(`[data-filter-tag="${tagB}"]`).tap();
+    await page.waitForTimeout(250);
+    const strip = await page.evaluate(tag => {
+      const options = document.querySelector('#trial-tag [data-filter-options]');
+      const pressed = options.querySelector(`[data-filter-tag="${tag}"]`);
+      const o = options.getBoundingClientRect(), p = pressed.getBoundingClientRect();
+      return { visible: p.left >= o.left - 1 && p.right <= o.right + 1, pressed: pressed.getAttribute('aria-pressed') };
+    }, tagA);
+    assert.equal(strip.pressed, 'true');
+    assert.equal(strip.visible, true, '320 tag strip scrolls the active tag into view');
+    await page.locator('[data-filter-tag="__all__"]').tap();
+    await page.keyboard.press('Escape');
+    await page.locator('#trial-tag').waitFor({ state: 'hidden' });
+    // Zero-result empty state wraps inside 320 without horizontal clipping.
+    const tagZero = tags.find(tag => works.some(w => w.year === '2021' && !w.tags.includes(tag)));
+    assert.ok(tagZero);
+    await page.locator('[data-trial-panel="tag"]').tap();
+    await page.locator(`[data-filter-tag="${tagZero}"]`).tap();
+    await page.locator('[data-trial-panel="year"]').tap();
+    await page.locator('[data-filter-year="2021"]').tap();
+    await page.waitForTimeout(350);
+    const empty = await page.evaluate(() => {
+      const el = document.querySelector('#map-empty'), r = el.getBoundingClientRect();
+      return { text: el.textContent, hidden: el.hidden, left: r.left, right: r.right, width: r.width, height: r.height,
+        hud: document.querySelector('#hud-empty')?.textContent, wheel: document.querySelector('[data-wheel-empty]')?.textContent };
+    });
+    assert.equal(empty.hidden, false);
+    assert.ok(empty.left >= 0 && empty.right <= 320.5, '320 empty message stays inside the viewport');
+    assert.ok(empty.height > 24, '320 empty message wraps instead of clipping');
+    assert.match(empty.text, /NO WORKS MATCH/);
+    assert.match(empty.text, /CLEAR TAG OR YEAR/);
+    assert.match(empty.hud, /NO MATCHING WORKS/);
+    assert.match(empty.wheel, /No works match these filters/);
+    assert.match(empty.wheel, /Clear Tag or Year/);
+    assert.deepEqual(errors, []);
+    console.log('PASS 320 portrait HUD: no overflow, 44px targets, card clearance, active tag visible, wrapped empty copy');
+  } finally { await small.context.close(); }
 }
 
 function hashCanvas(page, selector) {
@@ -1182,9 +1205,10 @@ async function suiteParticlesAndA11y(browser, origin) {
     await suiteBootAndReadouts(browser, origin);
     await suiteFiltersGhosts(browser, origin);
     await suiteObservation(browser, origin);
-    await suiteOrbit(browser, origin);
+    await suiteWheelA(browser, origin);
+    await suiteResponsive(browser, origin);
     await suiteParticlesAndA11y(browser, origin);
-    console.log('HUD rough A/B regression: all suites PASS');
+    console.log('HUD direction A final regression: all suites PASS');
   } finally {
     await browser.close();
     server.closeAllConnections();

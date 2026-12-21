@@ -11,6 +11,9 @@ export type HudWork = {
   url?: string;
 };
 
+// Single definition for the thin HUD icon box (16-unit viewBox scaled to 12px).
+export const HUD_ICON_SIZE = 12;
+
 export const HUD_LINK_KINDS: [RegExp, string][] = [
   [/(?:youtube\.com|youtu\.be)/i, 'YOUTUBE'],
   [/(?:booth\.pm)/i, 'BOOTH'],
@@ -97,7 +100,7 @@ export function filterSummary(works: readonly HudWork[], selectedTags: readonly 
     allTags: selectedTags.length === 0,
     year: year ?? null,
     allYears: year === null,
-    tagLabel: selectedTags.length ? selectedTags.join(' + ') : 'ALL',
+    tagLabel: tagLabel(selectedTags),
     yearLabel: year ?? 'ALL',
   };
 }

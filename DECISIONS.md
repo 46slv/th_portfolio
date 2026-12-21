@@ -305,7 +305,7 @@ title、artist、release、year、x、y、url、tagsのすべてが空なら描�
 
 ### Decision
 
-Wheelは単なるoverlayとし、開閉のどのフレームでも Point Map / Graph / 軸交点 / 点 / パーティクル / 背景レイヤーを移動も拡大縮小もしない（`translate: 0` / `scale: 1` 固定）。カメラ用の `--archive-camera-zoom` と `.wheel-expanded` のスケール変更を撤去し、Aの半円WheelもBの全円ホローダイヤル（`?wheel=orbit`）も同じ静止地図の上に重ねる。
+Wheelは単なるoverlayとし、開閉のどのフレームでも Point Map / Graph / 軸交点 / 点 / パーティクル / 背景レイヤーを移動も拡大縮小もしない（`translate: 0` / `scale: 1` 固定）。カメラ用の `--archive-camera-zoom` と `.wheel-expanded` のスケール変更を撤去し、Aの半円Wheel（右端の半円アーク）を静止地図の上に重ねる。不採用のB（全円オービットダイヤル、`?wheel=orbit`）は最終実装から削除した。
 
 ### Reason
 
@@ -313,8 +313,30 @@ Wheelは地図を見るための操作計器であり、開閉で地図の大き
 
 ### Impact
 
-Wheel開閉時に対称ズームのアニメーションは行わない。検索・観測・配置の対象は静止した地図のまま。`tests/archive-wheel-camera.browser.cjs`、`tests/wheel-center-fixed.browser.cjs`、`tests/wheel-point.browser.cjs`、`tests/hud-rough.browser.cjs` が各フレームで map/backdrop 不変・scale 1・translate 0 を検証する。仕様書 `docs/spec/TH_PORTFOLIO_GRAPH_CENTERED_UI_SPEC.md` §10.2 も同様に更新。
+Wheel開閉時に対称ズームのアニメーションは行わない。検索・観測・配置の対象は静止した地図のまま。`tests/archive-wheel-camera.browser.cjs`、`tests/wheel-center-fixed.browser.cjs`、`tests/wheel-point.browser.cjs`、`tests/hud-final.browser.cjs` が各フレームで map/backdrop 不変・scale 1・translate 0 を検証する。仕様書 `docs/spec/TH_PORTFOLIO_GRAPH_CENTERED_UI_SPEC.md` §10.2 も同様に更新。
 
 ### Rollback
 
 `archive-rebuild.css` の `.wheel-expanded` スケール規則と `--archive-camera-zoom` を戻し、対応テストを旧1.08倍期待へ戻す（ただし最新オーナー指示は不変固定）。
+
+## 2026-12-21: HUD方向性はA（右端の半円アークWheel）を最終採用、Bは削除
+
+### Background
+
+HUDラフA/B（`46slv/th-portfolio-hud-20261221`）を比較し、オーナーは「A：右端の半円アークWheel（地図への被り最小）」を選択した。B（全円オービットダイヤル）は不採用となった。
+
+### Decision
+
+Aを最終実装として安定版 `fix/dsh-requirements-20261221` に統合する。A/B共通のHUD要素（細線単一ストロークのSVGアイコン＋極小キャプション、5系統の常設readout、即時hover/focus仮選択＋観測窓、Tag複数OR×Year単年AND、非該当作品のゴースト粒子、星屑1392粒子、シアン限定アクセント）は維持する。B専用の `?wheel=orbit` 切替、`wheel-orbit` / `data-wheel-shape="orbit"`、全円ダイヤルのSVG/CSS/描画、`orbitStationPose`、`insideOrbitRing`、orbit専用の入力分岐・テスト・ドキュメントは削除し、`?wheel=orbit` を付けてもAと同じ通常表示になる（隠しモードを残さない）。
+
+### Reason
+
+地図への被りが最小のAが探索の主役（Point Map）を保ち、HUDとしての目的に合うため。Bを残すと未採用の形状・分岐・テストが保守負債になるため。
+
+### Impact
+
+`ArchiveWheel.astro`、`wheelGeometry.ts`、`archiveWheelInput.ts`、`archive-rebuild.astro`、`wheel-desktop.css`、`wheel-portrait-dock.css`、`archive-hud.test.mjs`、`archive-wheel-input.test.mjs`、`hud-final.browser.cjs` を更新。HUDデザイントークンは `src/styles/archive/hud.css` に集約する。
+
+### Rollback
+
+`46slv/th-portfolio-hud-20261221` の `a7ae9d4` を参照し、B関連ファイルを復元する（履歴として保持）。

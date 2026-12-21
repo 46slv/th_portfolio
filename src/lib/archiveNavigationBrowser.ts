@@ -2,6 +2,7 @@ import { ArchiveNavigation, type NavigationCommand, type Panel, type Disclosure,
 import { workThumbnail } from './workThumbnail';
 import { dispatchArchiveSelection } from './archiveSelectionBrowser';
 import { getTags, getYear } from './filterStore';
+import { tagLabel } from './archiveHud';
 import { archivePortraitMedia } from './archivePortrait';
 
 // Page-scoped browser adapter. No browser, store or layout dependency crosses into the use case.
@@ -252,8 +253,8 @@ export function bootArchiveNavigation() {
   function syncFilterPressed() {
     const appliedTags = getTags();
     const appliedYear = getYear();
-    const tagLabel = appliedTags.length ? appliedTags.join(' + ') : '';
-    for (const [panel, label, applied] of [['tag', 'Tag', tagLabel], ['year', 'Year', appliedYear ?? '']] as const) {
+    const tagValue = appliedTags.length ? tagLabel(appliedTags) : '';
+    for (const [panel, label, applied] of [['tag', 'Tag', tagValue], ['year', 'Year', appliedYear ?? '']] as const) {
       const disclosure = buttons.find(b => b.dataset.trialPanel === panel);
       const value = disclosure?.querySelector<HTMLElement>('[data-trial-filter-value]');
       if (!disclosure || !value) continue;

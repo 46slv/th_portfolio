@@ -26,7 +26,6 @@
   body.archive-trial.archive-rebuild #archive-wheel::before,
   body.archive-trial.archive-rebuild #archive-wheel::after,
   body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__trial-arc,
-  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__orbit-ring,
   body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__toggle-icon,
   body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__arc-label,
   body.archive-trial.archive-rebuild #archive-wheel.is-collapsed .archive-wheel__rail,
