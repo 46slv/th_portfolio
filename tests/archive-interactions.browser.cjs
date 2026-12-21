@@ -308,14 +308,16 @@ async function wheel(run) {
   await page.waitForFunction(id=>document.querySelector('[data-wheel-work].is-selected')?.dataset.workId===id,ids[index+1]);
   const current=await selected(page),node=page.locator(byId(workSelector,current));
   assert(await node.evaluate(n=>n.classList.contains('is-selected')));
-  assert.equal(await page.locator('#point-preview').isVisible(),false,'passive Wheel browsing opens no Point card');
+  assert.equal(await page.locator('#point-preview-title').textContent(),await node.getAttribute('data-tooltip-title'));
+  assert.equal(await page.locator('[data-preview-link]').getAttribute('href'),await node.locator('a').evaluate(a=>a.href));
+  assert(await page.locator('#point-preview').isVisible());
   assert.equal(await page.locator('#trial-detail').isVisible(),false,'passive Wheel gesture opens no detail');
   assert.equal(await page.locator('#map-target').evaluate(n=>getComputedStyle(n).filter),'none');
   await screenshot(run,'wheel-card');
   await activate(run,toggle);
   await page.waitForFunction(()=>document.querySelector('[data-wheel-toggle]').getAttribute('aria-expanded')==='false');
   assert.equal(await selected(page),current,'closing Wheel preserves selection');
-  assert.equal(await page.locator('#point-preview').isVisible(),false,'Wheel browsing and closing leave the Point card closed');
+  if (!portrait) assert(await page.locator('#point-preview').isVisible(),'closing the desktop Wheel preserves its active card');
   // A real label click/tap is hit-tested, never dispatchEvent or force:true.
   await page.waitForTimeout(350); // Let collapse geometry and the previous touch sequence settle.
   await activate(run,toggle);

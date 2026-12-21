@@ -81,6 +81,7 @@
   const pointSelector = '#map-target [data-point-float]';
   let origin: HTMLAnchorElement | null = null;
   let suppressed: HTMLAnchorElement | null = null;
+  let wheelPreview = false;
   let anchor: DOMRect | null = null;
   let side: 'left' | 'right' | 'above' | 'below' = 'right';
   let mouse = { x: -100, y: -100 };
@@ -131,7 +132,7 @@
       document.body.append(probe);
     }
     const w = (probe ?? card).offsetWidth, h = (probe ?? card).offsetHeight;
-    const vx = archive && wheelLeft != null && wheelLeft >= w+edge*2 ? wheelLeft - 8 : viewportWidth;
+    const vx = (archive || wheelPreview) && wheelLeft != null && wheelLeft >= w+edge*2 ? wheelLeft - 8 : viewportWidth;
     const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
     const rightFits = anchor.right + gap + w <= vx-edge;
     const leftFits = anchor.left - gap - w >= edge;
@@ -199,6 +200,7 @@
     resizeTimer?.();
     const point = origin;
     origin = null;
+    wheelPreview = false;
     anchor = null;
     if (point && document.body.classList.contains('archive-rebuild'))
       dispatchArchiveSelection({ kind: 'preview', workId: null });
@@ -216,10 +218,12 @@
     }
   }
 
-  function show(point: HTMLAnchorElement) {
+  function show(point: HTMLAnchorElement, fromWheel = false) {
+    if (fromWheel) suppressed = null;
     if (point === suppressed || !isLive(point) || document.body.classList.contains('trial-has-drawer') ||
         document.body.classList.contains('is-blurred')) return;
     if (origin === point) {
+      if (fromWheel && !wheelPreview) { wheelPreview = true; place(); }
       clearClose();
       return;
     }
@@ -230,6 +234,7 @@
     if (document.body.classList.contains('archive-rebuild'))
       dispatchArchiveSelection({ kind: 'preview', workId: data.workId ?? null });
     origin = point;
+    wheelPreview = fromWheel;
     point.classList.add('has-point-preview');
     point.setAttribute('aria-controls',card.id);
     title.textContent = data.tooltipTitle || '';
@@ -245,7 +250,7 @@
   function retain() {
     if (!origin) return false;
     const focus = document.activeElement;
-    return focus === origin || card.contains(focus) ||
+    return wheelPreview || focus === origin || card.contains(focus) ||
       Boolean(anchor && inside(anchor,mouse.x,mouse.y,3)) ||
       inside(card.getBoundingClientRect(),mouse.x,mouse.y,2) || corridor(mouse.x,mouse.y);
   }
@@ -265,7 +270,7 @@
     const target = (e.target as Element).closest<HTMLAnchorElement>(pointSelector);
     if (target !== suppressed && document.activeElement !== suppressed) suppressed = null;
     if (target && target !== origin && !card.contains(document.activeElement) &&
-        !corridor(mouse.x,mouse.y)) show(target);
+        (wheelPreview || !corridor(mouse.x,mouse.y))) show(target);
     reconcile();
   });
   document.addEventListener('pointerout', e => {
@@ -275,6 +280,7 @@
     const target = e.target as Element;
     if (target.closest('[data-archive-stop]')) return;
     if (e.pointerType === 'touch') touchUntil = now()+500;
+    if (wheelPreview && target instanceof Element && target.closest('#archive-wheel')) return;
     if (origin && !origin.contains(target) && !card.contains(target)) hide();
   }, true);
   document.addEventListener('focusin', e => {
@@ -306,7 +312,11 @@
       if (next) { e.preventDefault(); next.focus({preventScroll:true}); }
     }
   }, true);
-  // Wheel browsing changes the shared selection/Point, not this transient Point card.
+  window.addEventListener('archive-wheel-selected', e => {
+    const id = (e as CustomEvent<string>).detail;
+    const point = points.find(p => p.closest<HTMLElement>('[data-work]')?.dataset.workId === id);
+    if (point) show(point,true);
+  });
   window.addEventListener('archive-preview-restore-focus', e => {
     const point = (e as CustomEvent<HTMLAnchorElement>).detail;
     if (points.includes(point)) suppressed = point;

@@ -148,11 +148,13 @@ async function exercise(browser, width, height, options = {}) {
     assert.equal(appearance.map, 'none');
     assert.equal(appearance.ambient, 'none');
     assert.equal(appearance.lissajous, 'none');
+    const pointTitle = async id => page.locator(`#map-target [data-work-id="${id}"]`).getAttribute('data-tooltip-title');
     let before = await state(page);
     assert.equal(before.card, false, 'Wheel open alone shows no card');
     assert.equal(before.detail, false, 'Wheel open alone opens no detail');
 
-    // Previous/Next keep the Wheel open, move position/selection/Point, open no card/detail.
+    // Previous/Next keep the Wheel open, move position/selection/Point and
+    // update the contextual card, without opening Work detail.
     await press(page.locator('[data-wheel-step="1"]'), touch);
     await page.waitForTimeout(160);
     let after = await state(page);
@@ -160,7 +162,8 @@ async function exercise(browser, width, height, options = {}) {
     assert.notEqual(after.selected, before.selected, `${label}: Next advances the station`);
     assert.equal(after.offset, after.selectedIndex, `${label}: Next keeps the Wheel offset at the station`);
     assert.equal(after.mapSelected, after.selected, `${label}: Next highlights the matching Point`);
-    assert.equal(after.card, false, `${label}: Next opens no card`);
+    assert.equal(after.card, true, `${label}: Next updates the contextual card`);
+    assert.equal(await page.locator('#point-preview-title').textContent(), await pointTitle(after.selected));
     assert.equal(after.detail, false, `${label}: Next opens no detail`);
     await press(page.locator('[data-wheel-step="-1"]'), touch);
     await page.waitForTimeout(160);
@@ -168,16 +171,20 @@ async function exercise(browser, width, height, options = {}) {
     assert.equal(after.expanded, 'true', `${label}: Previous keeps the Wheel open`);
     assert.equal(after.selected, before.selected, `${label}: Previous returns to the prior station`);
     assert.equal(after.offset, before.offset);
-    assert.equal(after.card, false);
+    assert.equal(after.card, true, `${label}: Previous updates the contextual card`);
+    assert.equal(await page.locator('#point-preview-title').textContent(), await pointTitle(after.selected));
+    assert.equal(after.detail, false);
 
-    // Keyboard and (on non-touch mouse) wheel browsing also leave the card closed.
+    // Keyboard and (on non-touch mouse) wheel browsing also keep the station,
+    // Point and contextual card synchronized without opening detail.
     await page.locator('#archive-wheel').focus();
     await page.keyboard.press('ArrowDown');
     await page.waitForTimeout(160);
     after = await state(page);
     assert.notEqual(after.selected, before.selected);
     assert.equal(after.expanded, 'true');
-    assert.equal(after.card, false);
+    assert.equal(after.card, true, `${label}: keyboard browsing updates the card`);
+    assert.equal(await page.locator('#point-preview-title').textContent(), await pointTitle(after.selected));
     assert.equal(after.detail, false);
     assert.equal(after.mapSelected, after.selected);
     if (!touch) {
@@ -189,7 +196,8 @@ async function exercise(browser, width, height, options = {}) {
       after = await state(page);
       assert.notEqual(after.selected, beforeWheel, `${label}: mouse wheel advances one station`);
       assert.equal(after.expanded, 'true');
-      assert.equal(after.card, false);
+      assert.equal(after.card, true, `${label}: mouse wheel updates the card`);
+      assert.equal(await page.locator('#point-preview-title').textContent(), await pointTitle(after.selected));
       assert.equal(after.detail, false);
     }
 
@@ -321,7 +329,41 @@ async function exercise(browser, width, height, options = {}) {
     }
 
     assert.deepEqual(errors, [], `${label}: no page errors`);
-    console.log(`PASS ${label}: entry(${entry}), audio/waveform/meter, dim-only, Wheel Prev/Next/keyboard, Escape/backdrop, Tag+Year sync, Point tap${touch ? '' : ', slow Point->card'}`);
+    console.log(`PASS ${label}: entry(${entry}), audio/waveform/meter, dim-only, Wheel Prev/Next/keyboard card sync, Escape/backdrop, Tag+Year sync, Point tap${touch ? '' : ', slow Point->card'}`);
+  } finally { await context.close(); }
+}
+
+async function lowHeightAudio(browser) {
+  const width = 887, height = 547;
+  const { context, page, errors } = await open(browser, width, height, { reduce: true });
+  try {
+    await page.locator('[data-trial-panel="audio"]').click();
+    await page.locator('#trial-audio').waitFor({ state: 'visible' });
+    await page.waitForTimeout(300);
+    const geometry = await page.evaluate(() => {
+      const box = selector => { const r = document.querySelector(selector).getBoundingClientRect();
+        return { x:r.x, y:r.y, width:r.width, height:r.height, right:r.right, bottom:r.bottom }; };
+      const overlap = (a, b) => a.x < b.right && a.right > b.x && a.y < b.bottom && a.bottom > b.y;
+      const heading = box('.trial-audio-heading h2'), identity = box('#site-shell > header h1'),
+        subtitle = box('#site-shell > header p'), panel = box('#trial-audio'),
+        wheel = box('#archive-wheel'), trigger = box('[data-trial-panel="audio"]');
+      return { heading, identity, subtitle, panel, wheel, trigger,
+        headingOverlapsIdentity: overlap(heading, identity),
+        headingOverlapsSubtitle: overlap(heading, subtitle),
+        panelOverlapsTrigger: overlap(panel, trigger) };
+    });
+    assert.equal(geometry.headingOverlapsIdentity, false, '887x547: audio heading clears identity title');
+    assert.equal(geometry.headingOverlapsSubtitle, false, '887x547: audio heading clears identity subtitle');
+    assert.ok(geometry.panel.y >= geometry.subtitle.bottom + 7.5, '887x547: audio panel starts below the identity header');
+    assert.equal(geometry.panelOverlapsTrigger, false, '887x547: Setting trigger stays separate and clickable');
+    assert.ok(geometry.panel.right < geometry.wheel.x, '887x547: audio panel leaves the Wheel lane clear');
+    await page.locator('.trial-audio-close').scrollIntoViewIfNeeded();
+    const close = await page.locator('.trial-audio-close').boundingBox();
+    assert(close.y >= 0 && close.y + close.height <= height, '887x547: audio close reachable by native scroll');
+    await page.locator('.trial-audio-close').click();
+    await page.locator('#trial-audio').waitFor({ state: 'hidden' });
+    assert.deepEqual(errors, [], '887x547: no page errors');
+    console.log('PASS 887x547 low-height: Audio heading clears identity header, Setting trigger and Wheel lane separate, close reachable');
   } finally { await context.close(); }
 }
 
@@ -332,5 +374,6 @@ async function exercise(browser, width, height, options = {}) {
     await exercise(browser, 390, 844, { touch: true, entry: 'space', label: '390 touch' });
     await exercise(browser, 320, 570, { touch: true, entry: 'click', label: '320 touch' });
     await exercise(browser, 390, 844, { touch: true, reduce: true, entry: 'enter', label: '390 touch reduce' });
+    await lowHeightAudio(browser);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

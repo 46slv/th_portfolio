@@ -573,7 +573,7 @@ The prior lower-right quarter arc remains the v8/v9 reference and is superseded 
 
 - Tag and Year filter the existing work set; the Map keeps existing coordinates; the Wheel lists/selects only the filtered set.
 - Preserve mouse wheel, drag, touch/swipe and keyboard browsing as supported by the current product. Restrict input capture to intended controls; browsing should not steal clicks from the empty Graph field.
-- Opening the Wheel alone does not select a work or open a card. Deliberate Wheel browsing selects the work at the station and highlights the same Point without dimming the Graph, and without opening the Point card or Work detail. Explicit Wheel item or Point activation selects the same Work ID and opens its detail; ordinary Point hover/focus is transient. Closing the Wheel preserves the selected Work ID, position, filter and visible Detail; Escape dismisses the active content before collapsing the Wheel. The standalone Wheel never dims the Graph.
+- Opening the Wheel alone does not select a work or open a card. Deliberate Wheel browsing selects the work at the station, highlights the same Point and shows its contextual Card without dimming the Graph. Explicit Wheel item or Point activation selects the same Work ID and opens its detail; ordinary Point hover/focus is transient. Closing the Wheel preserves the selected Work ID, position, filter and visible Card/Detail; Escape dismisses the active content before collapsing the Wheel. The standalone Wheel never dims the Graph.
 - Don't make scroll/drag or animation essential; provide visible or keyboard equivalents and verify the Reduced Motion final state.
 
 ## 10.4 Scroll area, pickup and stopping — CONFIRMED for `/archive-rebuild/`
@@ -804,7 +804,7 @@ At 1600×1000:
 - no multi-row filter grid
 - no contradictory old layout rule is reintroduced
 - mouse can move slowly Point → gap → card → work link; keyboard and touch can reach the same work without changing coordinate placement
-- Opening the Wheel alone does not show a Card. Deliberate browsing moves neighboring labels together through the fixed station, and each station crossing keeps the current Work, active Point and filtered set in sync without opening the card or detail; explicit title activation opens the Detail. Rapid input must not collapse the visible labels or leave a dead zone on reversal. With Reduced Motion, go directly to the new station. Filtered-out items cannot open a Card by pointer or keyboard.
+- Opening the Wheel alone does not show a Card. Deliberate browsing moves neighboring labels together through the fixed station, and each station crossing keeps the current Work, active Point and Card in sync. Rapid input must not collapse the visible labels or leave a dead zone on reversal. With Reduced Motion, go directly to the new station. Filtered-out items cannot open a Card by pointer or keyboard.
 
 Return screenshots of:
 1. default / drawers closed

@@ -70,13 +70,16 @@ export function bootArchiveNavigation() {
       panel.style.top = `${r.top}px`;
     } else {
       // Error feedback can extend the launcher; keep the reading panel in
-      // the graph lane and away from the persistent Stop button.
+      // the graph lane, clear of the identity header and persistent Stop.
+      const header = document.querySelector<HTMLElement>('#site-shell > header');
+      const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
+      const safeTop = Math.max(margin, Math.ceil(headerBottom + 8));
       const x = r.right + 12;
       panel.style.width = `${Math.min(panel.offsetWidth, Math.max(1, lane - x - margin))}px`;
-      panel.style.maxHeight = `${Math.max(44, vh - 2 * margin)}px`;
+      panel.style.maxHeight = `${Math.max(44, vh - safeTop - margin)}px`;
       panel.style.left = `${x}px`;
       panel.style.top = `${clamp(r.top + r.height / 2 - panel.offsetHeight / 2,
-        margin, Math.max(margin, vh - margin - panel.offsetHeight))}px`;
+        safeTop, Math.max(safeTop, vh - margin - panel.offsetHeight))}px`;
     }
   }
   const restoreFocus = (target: FocusTarget) => {

@@ -66,7 +66,7 @@ async function finish(run, name) {
   const {page,context} = run;
   const data = await page.evaluate(() => { window.sampling = false; return { samples:window.samples, inputs:window.inputs }; });
   assert(data.samples.length > 8, name + ' frame samples');
-  assert(data.samples.every(s => !s.open || (s.id === s.point && !s.cardVisible && s.visible >= 2)), name + ' Point/labels coherent with card closed');
+  assert(data.samples.every(s => !s.open || (s.id === s.point && s.cardVisible && s.card.trim() === s.title.trim() && s.visible >= 2)), name + ' Point/Card/labels coherent');
   assert(data.inputs.every(input => input.trusted), name + ' trusted Chrome events');
   results.push({ name, ...data });
   await context.close();

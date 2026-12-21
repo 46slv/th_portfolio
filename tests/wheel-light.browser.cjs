@@ -64,7 +64,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
           const data=await page.evaluate(()=>{window.lightSampling=false;return {inputs:window.lightInputs,frames:window.lightFrames};});
           assert.equal(data.inputs.length,pixels.length,name+' trusted packet count');
           assert(data.inputs.every((e,i)=>e.trusted&&e.target&&e.prevented&&e.mode===0&&e.pixels===pixels[i]),name+' trusted, normalized, consumed on track');
-          assert(data.frames.length>8 && data.frames.every(s=>s.id===s.point && !s.cardVisible),name+' Point/labels coherent with card closed');
+          assert(data.frames.length>8 && data.frames.every(s=>s.id===s.point && s.cardVisible && s.card?.trim()===s.title?.trim()),name+' Point/Card coherent');
           const tail=data.frames.slice(-7).map(s=>s.offset);
           assert(Math.max(...tail)-Math.min(...tail)<.025,name+' rests without bounce');
           const rest=tail.at(-1);

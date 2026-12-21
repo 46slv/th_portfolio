@@ -140,10 +140,16 @@ async function main() {
           await activate(page.locator('[data-wheel-toggle]'));
           await page.locator('#archive-wheel').focus();
           await page.keyboard.press('ArrowDown');
-          await page.waitForTimeout(150);
-          assert.equal(await page.locator('#point-preview').isVisible(),false,'Wheel browsing does not open the Point card');
+          const cardImage=page.locator('#point-preview [data-preview-thumbnail] a');
+          await cardImage.waitFor();
           assert.equal(await page.locator('#trial-detail').isVisible(),false,'Wheel browsing does not open Work detail');
+          const cardHref=await cardImage.getAttribute('href');
+          const popupPromise=page.waitForEvent('popup'); await cardImage.tap();
+          const popup=await popupPromise; await popup.waitForURL(cardHref); assert.equal(popup.url(),cardHref); await popup.close();
+          await page.bringToFront();
           await activate(page.locator('[data-wheel-toggle]'));
+          await page.touchscreen.tap(3,height-72);
+          await page.locator('#point-preview').waitFor({state:'hidden'});
         }
         await activate(target);
         const detail=page.locator('#trial-detail'); await detail.waitFor({state:'visible'});

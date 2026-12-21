@@ -75,8 +75,8 @@ function assertCoherent(frames, diagnostic) {
   assert(frames.length>1, diagnostic+' has frame samples');
   assert(frames.every(f=>f.open && f.arc.every((number,index)=>Math.abs(number-frames[0].arc[index])<.01)),
     diagnostic+' keeps the same arc and remains open');
-  assert(frames.every(f=>f.id===f.point), diagnostic+' keeps the station and selected Point together');
-  assert(frames.every(f=>!f.cardVisible), diagnostic+' keeps the transient Point card closed while browsing');
+  assert(frames.every(f=>f.id===f.point && f.cardVisible && f.card.trim()===f.pointTitle?.trim() && f.cardHref===f.pointHref),
+    diagnostic+' keeps the station, selected Point and matching Card together');
 }
 
 async function openPreview(browser, width, reducedMotion) {
@@ -215,7 +215,8 @@ async function captureRun(run) {
     // Keep the compact arc station deterministic before tracing the jump.
     await reduced.keyboard.press('ArrowDown');
     await reduced.keyboard.press('ArrowUp');
-    await reduced.waitForTimeout(120);
+    await reduced.waitForFunction(() => document.querySelector('#point-preview-title')?.textContent?.trim() ===
+      document.querySelector('#map-target [data-work].is-selected')?.dataset.tooltipTitle?.trim());
     await trace(reduced);
     await reduced.mouse.wheel(0,550);
     await reduced.waitForTimeout(260);

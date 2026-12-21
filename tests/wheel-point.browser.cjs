@@ -17,7 +17,6 @@ async function selected(page) {
 }
 async function noDrawer(page) {
   assert.equal(await page.locator('#trial-detail').isVisible(), false, 'passive browsing opens no detail');
-  assert.equal(await page.locator('#point-preview').isVisible(), false, 'passive Wheel browsing opens no Point card');
   assert.equal(await page.locator('#map-target').evaluate(el => getComputedStyle(el).filter), 'none');
 }
 async function measure(page) {
@@ -254,7 +253,8 @@ async function launchers(page, touch) {
       assert.equal(await selected(page),entries[1]);
       const linked=page.locator('#map-target [data-work-id='+JSON.stringify(entries[1])+']');
       assert.equal(await linked.evaluate(el=>el.classList.contains('is-selected')),true);
-      assert.equal(await page.locator('#point-preview').isVisible(),false,'keyboard Wheel browsing does not show the card');
+      assert.equal(await page.locator('#point-preview-title').textContent(),await linked.getAttribute('data-tooltip-title'));
+      assert.equal(await page.locator('#point-preview').isVisible(),true,'keyboard Wheel browsing updates the contextual card');
       await page.keyboard.press('ArrowRight');
       assert.equal(await selected(page),entries[2]);
       await page.keyboard.press('ArrowUp');
