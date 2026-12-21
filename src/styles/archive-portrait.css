@@ -201,8 +201,9 @@
     scroll-padding-block: 8px;
   }
   body.archive-trial.archive-rebuild #point-preview.is-caption.is-portrait-above:not([hidden]) {
-    top: var(--th-panel-top);
+    top: calc(var(--th-panel-top) + 8px);
     bottom: auto;
+    max-height: calc(100dvh - var(--th-panel-top) - var(--th-card-bottom) - 8px);
   }
   body.archive-trial.archive-rebuild .trial-audio-heading,
   body.archive-trial.archive-rebuild .trial-detail-head {

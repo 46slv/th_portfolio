@@ -54,6 +54,8 @@ body.archive-rebuild {
   --hud-leader-start: rgba(132,217,229,.68);
   --hud-leader-end: rgba(134,160,167,.22);
   --hud-leader-tick: rgba(160,195,201,.6);
+  --hud-thumb-field: #0a1216;
+  --hud-thumb-rule: rgba(134,160,167,.22);
 
   /* Stroke, icon and control geometry. */
   --hud-stroke-width: 1px;
@@ -206,7 +208,22 @@ body.archive-rebuild #trial-detail {
 #trial-detail-thumbnail[hidden], #trial-detail-thumbnail img[hidden] { display:none; }
 #trial-detail-thumbnail a { display:block; width:100%; height:100%; cursor:pointer; }
 #trial-detail-thumbnail a:hover, #trial-detail-thumbnail a:focus-visible { outline:2px solid var(--hud-focus); outline-offset:-2px; }
-#trial-detail-thumbnail img { display:block; width:100%; height:100%; object-fit:cover; }
+#trial-detail-thumbnail img { display:block; width:100%; height:100%; object-fit:cover; animation:work-thumb-in .18s ease-out both; }
+/* Dark instrument placeholder for pending/failed thumbnails; never a white box. */
+.work-thumbnail, #trial-detail-thumbnail {
+  background:var(--hud-thumb-field);
+  box-shadow:inset 0 0 0 var(--hud-rule-width) var(--hud-thumb-rule);
+}
+.work-thumbnail.is-error::after, #trial-detail-thumbnail.is-error::after {
+  content:"NO IMAGE";
+  position:absolute; inset:0; display:grid; place-items:center;
+  color:var(--th-quiet); font-family:var(--th-font-mono); font-size:var(--hud-type-micro); letter-spacing:.12em;
+}
+.work-thumbnail, #trial-detail-thumbnail { position:relative; }
+@keyframes work-thumb-in { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion:reduce) {
+  #trial-detail-thumbnail img, .work-thumbnail img { animation:none; }
+}
 #trial-detail-title { margin:var(--hud-gap-lg) 0 10px; font-family:var(--th-font-sans); font-size:var(--hud-type-title); font-weight:400; line-height:1.3; color:var(--th-ink-strong); letter-spacing:-.005em; }
 #trial-detail-tags,#trial-detail-link { font-family:var(--th-font-mono); font-size:var(--hud-type-body); line-height:1.55; color:var(--th-text); }
 #trial-detail-link { display:inline-flex; align-items:center; gap:var(--hud-gap-md); min-height:var(--hud-tap); margin-top:var(--hud-gap-sm); color:var(--th-accent); font-size:var(--hud-type-control); letter-spacing:var(--hud-tracking-wide); text-transform:uppercase; }

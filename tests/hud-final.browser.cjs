@@ -1060,6 +1060,253 @@ async function suiteResponsive(browser, origin) {
   } finally { await small.context.close(); }
 }
 
+async function suitePortraitOverlap(browser, origin) {
+  for (const [width, height] of [[390, 844], [320, 570]]) {
+    const { context, page, errors } = await bootPage(browser, origin, { width, height, touch: true });
+    try {
+      await enter(page, true);
+      const snapshot = () => page.evaluate(() => {
+        const rect = el => {
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null;
+        };
+        const box = selector => {
+          const el = document.querySelector(selector);
+          const r = rect(el);
+          return r ? { name: selector, ...r } : null;
+        };
+        const hud = ['#hud-corpus', '#hud-filter', '#hud-signal', '#hud-mode', '#hud-selection'].map(box).filter(Boolean);
+        const ambient = hud.filter(item => item.name !== '#hud-selection');
+        const selection = hud.find(item => item.name === '#hud-selection') || null;
+        const axis = [...document.querySelectorAll('#map-target > .text-zinc-700')].map(rect).filter(Boolean);
+        const dock = [box('#archive-wheel'), box('.contact-bar'), box('[data-archive-stop]')].filter(Boolean);
+        const panels = ['#point-preview', '#trial-detail', '#trial-audio', '#trial-tag', '#trial-year'].map(box).filter(Boolean);
+        const controls = [...document.querySelectorAll('[data-trial-panel]')].map(el => {
+          const r = rect(el);
+          return r ? { name: el.dataset.trialPanel || 'control', ...r } : null;
+        }).filter(Boolean);
+        const mapEmpty = box('#map-empty');
+        const header = box('#site-shell > header');
+        return { hud, ambient, selection, axis, dock, panels, controls, mapEmpty, header };
+      });
+      const overlaps = (a, b) => a && b && a.l < b.r - .5 && a.r > b.l + .5 && a.t < b.b - .5 && a.b > b.t + .5;
+      const assertClean = (label, state, { wheelOpen = false } = {}) => {
+        for (let i = 0; i < state.hud.length; i++) for (let j = i + 1; j < state.hud.length; j++) {
+          assert.equal(overlaps(state.hud[i], state.hud[j]), false,
+            `${width} ${label}: HUD ${state.hud[i].name} overlaps ${state.hud[j].name}`);
+        }
+        for (const item of state.hud) {
+          for (const axisLabel of state.axis) assert.equal(overlaps(item, axisLabel), false, `${width} ${label}: HUD ${item.name} overlaps a map axis label`);
+          for (const dockPart of state.dock) assert.equal(overlaps(item, dockPart), false, `${width} ${label}: HUD ${item.name} overlaps ${dockPart.name}`);
+          for (const control of state.controls) assert.equal(overlaps(item, control), false, `${width} ${label}: HUD ${item.name} overlaps ${control.name}`);
+          assert.equal(overlaps(item, state.header), false, `${width} ${label}: HUD ${item.name} overlaps the header`);
+        }
+        if (state.selection) {
+          for (const panel of state.panels) assert.equal(overlaps(state.selection, panel), false, `${width} ${label}: HUD selection overlaps ${panel.name}`);
+        }
+        for (const panel of state.panels) {
+          for (const item of state.ambient) assert.equal(overlaps(panel, item), false, `${width} ${label}: ${panel.name} overlaps HUD ${item.name}`);
+          for (const dockPart of state.dock) assert.equal(overlaps(panel, dockPart), false, `${width} ${label}: ${panel.name} overlaps ${dockPart.name}`);
+        }
+        if (wheelOpen) {
+          const dock = state.dock.find(item => item.name === '#archive-wheel');
+          assert.ok(dock, `${width} ${label}: open Wheel dock is measured`);
+          for (const axisLabel of state.axis) assert.equal(overlaps(dock, axisLabel), false, `${width} ${label}: open Wheel dock overlaps a map axis label`);
+          for (const item of state.ambient) assert.equal(overlaps(dock, item), false, `${width} ${label}: open Wheel dock overlaps HUD ${item.name}`);
+        }
+        if (state.mapEmpty) {
+          for (const item of state.hud) assert.equal(overlaps(state.mapEmpty, item), false, `${width} ${label}: empty map message overlaps HUD ${item.name}`);
+          for (const dockPart of state.dock) assert.equal(overlaps(state.mapEmpty, dockPart), false, `${width} ${label}: empty map message overlaps ${dockPart.name}`);
+        }
+      };
+      const selectionDisplay = () => page.locator('#hud-selection').evaluate(el => getComputedStyle(el).display);
+
+      assertClean('normal', await snapshot());
+      const point = await usablePoint(page);
+      const pb = await point.boundingBox();
+
+      // Observation window: duplicate selection strip yields; HUD ambient, dock and card stay separate.
+      await point.focus();
+      await page.locator('#point-preview').waitFor({ state: 'visible' });
+      await page.waitForTimeout(200);
+      assert.equal(await selectionDisplay(), 'none', `${width}: observation hides the duplicate selection strip`);
+      assertClean('hover-observation', await snapshot());
+      await page.keyboard.press('Escape');
+      await page.locator('#point-preview').waitFor({ state: 'hidden' });
+      await point.evaluate(el => el.blur());
+      await page.waitForTimeout(100);
+
+      // Detail card: duplicate selection strip yields; detail clears HUD and dock.
+      await page.touchscreen.tap(pb.x + pb.width / 2, pb.y + pb.height / 2);
+      await page.locator('#trial-detail').waitFor({ state: 'visible' });
+      await page.waitForTimeout(200);
+      assert.equal(await selectionDisplay(), 'none', `${width}: Detail hides the duplicate selection strip`);
+      assertClean('detail', await snapshot());
+      await page.locator('#trial-detail-close').tap();
+      await page.locator('#trial-detail').waitFor({ state: 'hidden' });
+      await page.waitForTimeout(200);
+
+      // The persistent selection strip returns after Detail and clears every HUD/axis/dock pair.
+      const afterDetail = await snapshot();
+      assert.ok(afterDetail.selection, `${width}: selection strip is present after closing Detail`);
+      assertClean('selection', afterDetail);
+
+      // Wheel open: 390 keeps the selection strip above the dock; 320 hides the duplicate strip.
+      const toggle = page.locator('[data-wheel-toggle]');
+      await toggle.tap();
+      await page.waitForTimeout(450);
+      const wheelState = await snapshot();
+      if (width <= 360) assert.equal(wheelState.selection, null, `${width}: short portrait hides the duplicate selection strip while the dock is open`);
+      else assert.ok(wheelState.selection, `${width}: tall portrait keeps the selection strip above the dock`);
+      assertClean('wheel-open', wheelState, { wheelOpen: true });
+      await toggle.tap();
+      await page.waitForTimeout(300);
+
+      // Empty state: quiet copy stays inside the viewport and clear of HUD, axis and dock.
+      const works = await worksFromDom(page);
+      const tags = [...new Set(works.flatMap(work => work.tags))].sort();
+      let zero = null;
+      for (const tag of tags) for (const year of new Set(works.map(work => work.year))) {
+        if (!works.some(work => work.tags.includes(tag) && work.year === year)) { zero = { tag, year }; break; }
+      }
+      assert.ok(zero, `${width}: real empty filter pair`);
+      await page.locator('[data-trial-panel="tag"]').tap();
+      await page.locator(`[data-filter-tag="${zero.tag}"]`).tap();
+      await page.locator('[data-trial-panel="year"]').tap();
+      await page.locator(`[data-filter-year="${zero.year}"]`).tap();
+      await page.waitForTimeout(350);
+      const emptyState = await snapshot();
+      assert.ok(emptyState.mapEmpty, `${width}: empty message is visible`);
+      assert.ok(emptyState.mapEmpty.l >= 0 && emptyState.mapEmpty.r <= width + .5, `${width}: empty message stays inside the viewport`);
+      assertClean('empty', emptyState);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(120);
+      await page.locator('[data-trial-panel="tag"]').tap();
+      await page.locator('[data-filter-tag="__all__"]').tap();
+      await page.locator('[data-trial-panel="year"]').tap();
+      await page.locator('[data-filter-year="__all__"]').tap();
+      await page.keyboard.press('Escape');
+      assert.deepEqual(errors, []);
+      console.log(`PASS ${width}x${height} HUD overlap: normal/observation/detail/selection/wheel/empty all clear (HUD blocks, axis, dock, cards)`);
+    } finally { await context.close(); }
+  }
+}
+
+async function suiteThumbnailPlaceholder(browser, origin) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9N0QAAAABJRU5ErkJggg==', 'base64');
+  let mode = 'delay';
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  try {
+    await context.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin) return route.continue();
+      if (url.hostname === 'img.youtube.com') {
+        if (mode === 'delay') { await gate; return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'cache-control': 'no-store' }, body: png }); }
+        if (mode === 'error') return route.fulfill({ status: 404, body: '' });
+      }
+      if (route.request().resourceType() === 'document') return route.fulfill({ status: 200, contentType: 'text/html', body: 'local popup' });
+      return route.abort();
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(origin + '/archive-rebuild/');
+    await page.locator('#start-overlay').click();
+    await page.waitForFunction(() => !document.body.classList.contains('is-blurred'));
+    await page.waitForTimeout(400);
+    const indices = await page.locator('#map-target [data-point-float]').evaluateAll(nodes => nodes.map((node, index) => {
+      const url = node.closest('[data-work]')?.dataset.tooltipThumbnail || '';
+      const b = node.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+      return /^https:\/\/img\.youtube\.com\/vi\/[A-Za-z0-9_-]+\/mqdefault\.jpg$/.test(url) && node.href.startsWith('https://') &&
+        node.tabIndex >= 0 && node.contains(document.elementFromPoint(x, y)) &&
+        x > innerWidth * .2 && x < innerWidth * .6 && y > innerHeight * .25 && y < innerHeight * .75 ? index : -1;
+    }).filter(index => index >= 0));
+    assert.ok(indices.length >= 2, 'two real thumbnail works are available for load and error paths');
+    const point = page.locator('#map-target [data-point-float]').nth(indices[0]);
+    const errorPoint = page.locator('#map-target [data-point-float]').nth(indices[1]);
+    const pb = await point.boundingBox();
+    await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2);
+    const card = page.locator('#point-preview');
+    await card.waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.querySelector('#point-preview [data-preview-thumbnail]')?.dataset.thumbState === 'loading');
+    const loading = await page.evaluate(() => {
+      const slot = document.querySelector('#point-preview [data-preview-thumbnail]');
+      const img = slot.querySelector('img');
+      const r = slot.getBoundingClientRect();
+      const cs = getComputedStyle(slot);
+      return {
+        state: slot.dataset.thumbState, hidden: slot.hidden, width: r.width, height: r.height,
+        background: cs.backgroundColor, imageHidden: img ? img.hidden : true,
+        after: getComputedStyle(slot, '::after').content,
+      };
+    });
+    assert.equal(loading.hidden, false, 'thumbnail slot reserves its final box while loading');
+    assert.ok(loading.width > 0 && loading.height > 0, 'loading placeholder has real dimensions');
+    assert.equal(loading.background, 'rgb(10, 18, 22)', 'loading placeholder is the dark instrument field, never white');
+    assert.equal(loading.imageHidden, true, 'undecoded image stays hidden while loading');
+    release();
+    await page.waitForFunction(() => {
+      const slot = document.querySelector('#point-preview [data-preview-thumbnail]');
+      const img = slot?.querySelector('img');
+      return slot?.dataset.thumbState === 'loaded' && img && img.complete && img.naturalWidth > 0;
+    });
+    await page.waitForTimeout(220);
+    const loaded = await page.evaluate(() => {
+      const slot = document.querySelector('#point-preview [data-preview-thumbnail]');
+      const img = slot.querySelector('img');
+      const cs = getComputedStyle(slot);
+      const r = slot.getBoundingClientRect();
+      return {
+        state: slot.dataset.thumbState, background: cs.backgroundColor,
+        imageHidden: img.hidden, naturalWidth: img.naturalWidth,
+        animation: getComputedStyle(img).animationName, height: r.height,
+      };
+    });
+    assert.equal(loaded.state, 'loaded');
+    assert.equal(loaded.imageHidden, false);
+    assert.ok(loaded.naturalWidth > 0);
+    assert.equal(loaded.background, 'rgb(10, 18, 22)');
+    assert.match(loaded.animation, /work-thumb-in/);
+    await page.mouse.move(5, 5, { steps: 8 });
+    await card.waitFor({ state: 'hidden' });
+
+    // Error fallback keeps the dark placeholder and the work link, never a white box.
+    // Use a different real work URL so the browser cannot serve the earlier decoded image from cache.
+    mode = 'error';
+    const eb = await errorPoint.boundingBox();
+    await page.mouse.move(eb.x + eb.width / 2, eb.y + eb.height / 2);
+    await card.waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.querySelector('#point-preview [data-preview-thumbnail]')?.dataset.thumbState === 'error');
+    await page.waitForTimeout(180);
+    const failed = await page.evaluate(() => {
+      const slot = document.querySelector('#point-preview [data-preview-thumbnail]');
+      const r = slot.getBoundingClientRect();
+      const cs = getComputedStyle(slot);
+      return {
+        state: slot.dataset.thumbState, hidden: slot.hidden, width: r.width, height: r.height,
+        background: cs.backgroundColor, imageCount: slot.querySelectorAll('img').length,
+        linkCount: slot.querySelectorAll('a').length, after: getComputedStyle(slot, '::after').content,
+        cardLinkVisible: !document.querySelector('[data-preview-link]').hidden,
+      };
+    });
+    assert.equal(failed.hidden, false, 'failed thumbnail keeps its reserved placeholder');
+    assert.ok(failed.width > 0 && failed.height > 0);
+    assert.equal(failed.background, 'rgb(10, 18, 22)', 'error fallback is dark, never white');
+    assert.equal(failed.imageCount, 0);
+    assert.equal(failed.linkCount, 0, 'failed image is not a link');
+    assert.match(failed.after, /NO IMAGE/);
+    assert.equal(failed.cardLinkVisible, true, 'work action remains available after image failure');
+    assert.ok(Math.abs(failed.height - loaded.height) < .5, 'error fallback keeps the thumbnail slot height stable');
+    assert.deepEqual(errors, []);
+    console.log('PASS thumbnail placeholder: dark loading field, decoded fade-in, dark NO IMAGE error fallback, stable card');
+  } finally { await context.close(); }
+}
+
 function hashCanvas(page, selector) {
   return page.evaluate(selector => {
     const canvas = document.querySelector(selector);
@@ -1207,6 +1454,8 @@ async function suiteParticlesAndA11y(browser, origin) {
     await suiteObservation(browser, origin);
     await suiteWheelA(browser, origin);
     await suiteResponsive(browser, origin);
+    await suitePortraitOverlap(browser, origin);
+    await suiteThumbnailPlaceholder(browser, origin);
     await suiteParticlesAndA11y(browser, origin);
     console.log('HUD direction A final regression: all suites PASS');
   } finally {

@@ -7,7 +7,13 @@ import vm from 'node:vm';
 test('work thumbnails link only decoded images and isolate late load/error from current cards', async () => {
   const script = readFileSync(new URL('../src/lib/workThumbnail.ts', import.meta.url), 'utf8');
   const slot = {
-    hidden: true, children: [],
+    hidden: true, children: [], dataset: {},
+    classList: {
+      classes: new Set(),
+      add(...names) { for (const name of names) this.classes.add(name); },
+      remove(...names) { for (const name of names) this.classes.delete(name); },
+      contains(name) { return this.classes.has(name); },
+    },
     replaceChildren() { this.children = []; },
     append(image) { this.children.push(image); },
   };
@@ -32,6 +38,8 @@ test('work thumbnails link only decoded images and isolate late load/error from 
   const [first] = slot.children;
   assert.equal(first.hidden, true);
   assert.equal(slot.hidden, false, 'reserve space before async load');
+  assert.equal(slot.dataset.thumbState, 'loading', 'pending thumbnail shows the dark placeholder state');
+  assert.equal(slot.classList.contains('is-loading'), true);
   show(secondUrl, 'https://example.org/work', 'Example title');
   const [second] = slot.children;
   first.dispatchEvent(new Event('load'));
@@ -42,6 +50,8 @@ test('work thumbnails link only decoded images and isolate late load/error from 
   assert.equal(second.hidden, true, 'load before decode has no pointer link');
   await Promise.resolve();
   assert.equal(second.hidden, false);
+  assert.equal(slot.dataset.thumbState, 'loaded');
+  assert.equal(slot.classList.contains('is-loaded'), true);
   assert.equal(second.src, secondUrl);
   const [link] = slot.children;
   assert.equal(link.href, 'https://example.org/work');
@@ -55,7 +65,10 @@ test('work thumbnails link only decoded images and isolate late load/error from 
   next.dispatchEvent(new Event('error'));
   assert.deepEqual(slot.children, []);
   assert.equal(slot.hidden, false, 'do not move the current card or link on failure');
+  assert.equal(slot.dataset.thumbState, 'error', 'failed thumbnail keeps the dark fallback state');
+  assert.equal(slot.classList.contains('is-error'), true);
   show();
+  assert.equal(slot.dataset.thumbState, 'idle');
   show(firstUrl);
   assert.deepEqual(slot.children, []);
   assert.equal(slot.hidden, true, 'a known failure is text-only on the next open');
