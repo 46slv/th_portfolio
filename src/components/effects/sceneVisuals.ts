@@ -44,7 +44,7 @@ export function createSceneVisuals(
     context.beginPath();
     context.moveTo(0, height / 2);
     context.lineTo(width, height / 2);
-    context.strokeStyle = 'rgba(34, 211, 238, 0.12)';
+    context.strokeStyle = 'rgba(34, 211, 238, 0.09)';
     context.lineWidth = Math.max(1, dpr * 0.5);
     context.stroke();
     if (!data) return;
@@ -66,8 +66,8 @@ export function createSceneVisuals(
       else context.lineTo(x, y);
       pointIndex += 1;
     }
-    context.strokeStyle = 'rgba(103, 232, 249, 0.82)';
-    context.lineWidth = Math.max(1, dpr * 0.7);
+    context.strokeStyle = 'rgba(103, 232, 249, 0.72)';
+    context.lineWidth = Math.max(1, dpr * 0.55);
     context.stroke();
   }
 

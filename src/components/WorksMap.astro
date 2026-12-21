@@ -28,7 +28,7 @@ const allYears = [...new Set(works.map((work) => String(work.year)))].sort().rev
     <div id="map-target" class="map-container w-full h-full bg-zinc-950/40 border border-zinc-800 overflow-hidden font-mono text-[10px]">
       <div class="absolute inset-0 opacity-20" style="background-image: radial-gradient(circle, #27272a 1px, transparent 1px); background-size: 20px 20px;"></div>
 
-      <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-30">
+      <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-30" data-axis-lines>
         <div class="w-full h-[1px] bg-zinc-800"></div>
         <div class="absolute h-full w-[1px] bg-zinc-800"></div>
       </div>

@@ -6,10 +6,10 @@ body.archive-rebuild {
 
 body.archive-rebuild #archive-wheel .archive-wheel__item { transition:none; }
 body.archive-rebuild #archive-wheel .archive-wheel__arc-rim {
-  display:initial; stroke:#8faab4; stroke-opacity:.38; stroke-width:1; vector-effect:non-scaling-stroke;
+  display:initial; stroke:#7f98a0; stroke-opacity:.30; stroke-width:1; vector-effect:non-scaling-stroke;
 }
 body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
-  display:initial; stroke:#c2e3e9; stroke-width:1.25; filter:none!important;
+  display:initial; stroke:#9fb4ba; stroke-width:1; filter:none!important;
 }
 @media (width > 600px), (orientation:landscape) {
   body.archive-rebuild #archive-wheel {
@@ -53,24 +53,33 @@ body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
   body.archive-rebuild #archive-wheel.is-collapsed .archive-wheel__step-controls { display:none; }
   body.archive-rebuild #archive-wheel [data-wheel-step] {
     position:static; inset:auto; transform:none; min-width:44px; width:49px; height:44px;
-    opacity:1; pointer-events:auto; color:#b9cbd0; font:12px monospace;
+    opacity:1; pointer-events:auto; color:var(--th-text);
+    font-family:var(--th-font-mono); font-size:12px; font-weight:400;
   }
+  body.archive-rebuild #archive-wheel .archive-wheel__quiet-open { color:var(--th-ink); }
+  body.archive-rebuild #archive-wheel .archive-wheel__quiet-close { color:var(--th-text); }
   body.archive-rebuild #archive-wheel [data-wheel-step][aria-disabled="true"] { opacity:.45; }
   body.archive-rebuild #archive-wheel .archive-wheel__item {
     left:100%; right:auto; width:min(190px, 65%, calc(100% - 20px)); min-height:44px;
     padding:2px 6px; transform-origin:left center;
     grid-template-columns:max-content minmax(0,1fr); grid-template-areas:"title title" "year artist";
-    align-content:center; gap:2px 6px; text-align:left; color:#d5e5e9;
-    background:linear-gradient(90deg,#080f14eb,#080f1499 80%,transparent);
+    align-content:center; gap:2px 6px; text-align:left; color:var(--th-text);
+    font-family:var(--th-font-mono);
+    background:linear-gradient(90deg,rgba(8,15,20,.82),rgba(8,15,20,.42) 80%,transparent);
   }
   body.archive-rebuild #archive-wheel .archive-wheel__title {
-    display:block; white-space:normal; font:600 13px/1.12 system-ui,sans-serif; text-transform:none;
+    display:block; white-space:normal; font-family:var(--th-font-sans); font-size:13px; font-weight:400;
+    line-height:1.15; text-transform:none;
   }
+  body.archive-rebuild #archive-wheel .archive-wheel__year { color:#7fb9c3; }
+  body.archive-rebuild #archive-wheel .archive-wheel__artist { color:#81959b; }
   body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected {
-    color:#f1fcff;
-    background:linear-gradient(90deg,#0a1b22f0,#0a1b22bb 80%,transparent);
+    color:var(--th-ink-strong);
+    background:linear-gradient(90deg,rgba(10,24,30,.88),rgba(10,24,30,.54) 80%,transparent);
   }
-  body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__title { font-size:15px; }
+  body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__title { font-size:15px; font-weight:400; }
+  body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__year { color:#98d4de; }
+  body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__artist { color:#a1b6bc; }
   body.archive-rebuild #archive-wheel .archive-wheel__title > .line-action__word {
     display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
     overflow:hidden; overflow-wrap:anywhere; text-overflow:ellipsis;
@@ -78,7 +87,8 @@ body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
   body.archive-rebuild #archive-wheel .archive-wheel__artist { display:block; }
   body.archive-rebuild #archive-wheel [data-wheel-empty] {
     position:absolute; top:50%; right:0; left:calc(8% + 7px); transform:translateY(-50%);
-    padding:10px; background:linear-gradient(90deg,#0b161c,transparent); color:#bfccd0; font:12px/1.35 monospace;
+    padding:10px; background:linear-gradient(90deg,rgba(11,22,28,.82),transparent); color:var(--th-muted);
+    font-family:var(--th-font-mono); font-size:12px; line-height:1.35;
   }
 }
 @media (min-width:761px) {

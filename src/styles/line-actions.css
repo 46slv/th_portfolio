@@ -17,13 +17,13 @@ body.archive-rebuild .line-action:hover > .line-action__word,
 body.archive-rebuild .line-action:focus-visible > .line-action__word,
 body.archive-rebuild .trial-audio-launcher:hover .line-action__word,
 body.archive-rebuild .trial-audio-launcher:focus-visible .line-action__word {
-  color:#67e8ff;
+  color:var(--th-accent, #84d9e5);
   text-decoration:underline;
   text-decoration-thickness:1px;
   text-underline-offset:4px;
 }
 body.archive-rebuild .line-action:focus-visible,
-body.archive-rebuild .trial-audio-launcher:focus-visible { outline:2px solid #67e8ff; outline-offset:2px; }
+body.archive-rebuild .trial-audio-launcher:focus-visible { outline:2px solid var(--th-accent, #84d9e5); outline-offset:2px; }
 
 body.archive-rebuild .contact-link { min-height:44px; }
 body.archive-rebuild #trial-detail-link,
