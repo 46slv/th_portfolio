@@ -68,3 +68,15 @@ export function insideOpenDisc(point: WheelPoint, viewport: WheelViewport, rect:
 export function resolveMeasuredWheel(inside: boolean): WheelDecision {
   return inside ? 'consume' : 'clear';
 }
+
+// Orbit dial: only the thin circumference band is a Wheel input surface. The
+// inner disc passes through to the Map/Points below, and the corners of the
+// square SVG box are never part of the dial.
+export function insideOrbitRing(point: WheelPoint, viewport: WheelViewport, rect: WheelRect | null, band = 14): boolean {
+  if (!rect || !insideWheelViewport(point, viewport)) return false;
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const radius = Math.min(rect.width, rect.height) / 2;
+  if (!radius) return false;
+  return Math.abs(Math.hypot(point.x - cx, point.y - cy) - radius) <= band;
+}

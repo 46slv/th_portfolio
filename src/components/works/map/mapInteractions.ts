@@ -1,4 +1,4 @@
-import { applyWorkFilters, setTag, setYear } from '../../../lib/filterStore';
+import { applyWorkFilters, setTags, setYear, toggleTag } from '../../../lib/filterStore';
 import { subscribe } from '../../../lib/workSelectionStore';
 
 export function bindContactCopy() {
@@ -22,7 +22,8 @@ export function bindFilters(isStopped: () => boolean, startExperience: () => voi
       if (isStopped()) return;
       startExperience();
       const value = button.dataset.filterTag;
-      setTag(value && value !== '__all__' ? value : null);
+      if (!value || value === '__all__') setTags([]);
+      else toggleTag(value);
       applyWorkFilters();
     });
   });

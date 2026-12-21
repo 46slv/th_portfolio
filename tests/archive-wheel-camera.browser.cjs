@@ -22,7 +22,9 @@ async function measure(page) {
       lissajousTranslate:lissStyle?lissStyle.translate:'none',lissajousScale:lissStyle?lissStyle.scale:'none',
       lissajousTransform:lissStyle?lissStyle.transform:'none',
       ticks:[...document.querySelectorAll('.archive-wheel__trial-arc line')].filter(visible).length,
-      arc:box($('.archive-wheel__trial-arc')),rim:visible($('.archive-wheel__arc-rim')),id:$('[data-wheel-work].is-selected')?.dataset.workId,
+      arc:box($('.archive-wheel__trial-arc')),rim:visible($('.archive-wheel__arc-rim')),
+      rimStyle:(() => { const s=getComputedStyle($('.archive-wheel__arc-rim')); return {width:s.strokeWidth, filter:s.filter, opacity:+s.strokeOpacity}; })(),
+      id:$('[data-wheel-work].is-selected')?.dataset.workId,
       mapId:$('#map-target [data-work].is-selected')?.dataset.workId,
       tracks:document.querySelectorAll('[data-trial-track]').length};
   });
@@ -59,7 +61,14 @@ async function exercise(browser,width,height,reducedMotion,stop=false){
     if(!phone)assert.ok(idle.ticks>0,'idle wheel has ticks');
     await toggle.click(); const samples=[]; for(let i=0;i<8;i++){samples.push(await measure(p));await p.waitForTimeout(42);}
     await p.waitForTimeout(500);const open=await measure(p);
-    assert.equal(open.ticks,0,'open wheel must have no tick marks');assert.equal(open.rim,false,'open wheel must not draw the decorative rim');
+    assert.equal(open.ticks,0,'open wheel has no individual tick marks');
+    if (phone) assert.equal(open.rim,false,'portrait dock hides the desktop arc rim');
+    else {
+      // Refined HUD wheel: the open desktop arc keeps one thin non-glowing hairline rim.
+      assert.equal(open.rim,true,'open wheel draws its hairline arc rim');
+      assert.ok(open.rimStyle.width==='1px' && open.rimStyle.filter==='none' && open.rimStyle.opacity<=.5,
+        'open arc rim is a single restrained hairline: '+JSON.stringify(open.rimStyle));
+    }
     // The existing phone dock hides Contact while open. Do not count a hidden box as motion.
     const fixed=ui=>phone?ui.slice(0,5):ui;
     const drift=Math.max(...[...samples,open].map(s=>delta(fixed(idle.ui),fixed(s.ui))));
@@ -69,6 +78,14 @@ async function exercise(browser,width,height,reducedMotion,stop=false){
     for(const [i,s] of [...samples,open].entries())assertStatic(s,idle,width,`open frame ${i}`);
     if(phone){assert.match(await toggle.innerText(),/Close/i);}
     else {
+      const cx=b=>b[0]+b[2]/2;
+      // Latest owner rule: Wheel open/close is a pure overlay, the world stays 100% still.
+      assert.ok(delta(open.map,idle.map)<.5,'map does not move or zoom when Wheel opens');
+      assert.ok(delta(open.sky,idle.sky)<.5,'backdrop does not move or zoom when Wheel opens');
+      assert.ok(Math.abs(cx(open.map)-width/2)<.5,'open map centre stays at viewport centre');
+      assert.ok(Math.abs(cx(open.sky)-width/2)<.5,'open sky centre stays at viewport centre');
+      assert.ok(samples.every(s=>delta(s.map,idle.map)<.5&&delta(s.sky,idle.sky)<.5),'no frame during opening moves or scales the map/backdrop');
+      assert.ok(samples.every(s=>Math.abs(cx(s.map)-width/2)<.5&&Math.abs(cx(s.sky)-width/2)<.5),'camera never pans sideways');
       // First packet over blank space in the half-disc, never over a label or track.
       const xy=await p.evaluate(()=>{const r=document.querySelector('.archive-wheel__trial-arc').getBoundingClientRect();for(const fy of [-.62,.62,0])for(const fx of [.32,.44,.57,.64]){const x=Math.floor(r.right-r.width*fx),y=Math.floor(r.y+r.height*(1+fy)/2);const e=document.elementFromPoint(x,y);if(e&&!e.closest('[data-work],button,a,[data-trial-track],[data-wheel-work],.trial-drawer,#point-preview'))return{x,y};}});
       assert.ok(xy,'no passive hit point');await p.mouse.move(xy.x,xy.y);await p.mouse.wheel(0,120);

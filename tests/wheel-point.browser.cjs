@@ -165,7 +165,7 @@ async function launchers(page, touch) {
   assert.equal(await wheelLaunch.isVisible(),true);
   assert.equal(await wheelLaunch.getAttribute('aria-controls'),'archive-wheel-rail');
   assert.equal(await wheelLaunch.getAttribute('aria-expanded'),'false');
-  assert.equal(await wheelLaunch.locator('.line-action__word:visible').innerText(),portrait?'Browse works':'Wheel');
+  assert.equal(await wheelLaunch.locator('.line-action__word:visible').innerText(),portrait?'BROWSE WORKS':'WHEEL');
   assert.equal(await audio.isVisible(),true);
   const tagYear=page.locator('[data-trial-panel="tag"]');
   await tagYear.evaluate(button=>{

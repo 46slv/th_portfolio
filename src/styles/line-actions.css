@@ -1,5 +1,6 @@
-/* Archive rebuild: commands are words, not framed controls or prefixed rules.
-   The word carries the state; the button keeps its generous native hit target. */
+/* Archive rebuild: commands are icon + micro-caption instruments, not framed
+   controls or prefixed rules. The word carries the state; the button keeps its
+   generous native hit target. */
 body.archive-rebuild .line-action {
   display:inline-flex;
   align-items:center;
@@ -9,10 +10,14 @@ body.archive-rebuild .line-action {
   border:0;
   border-radius:0;
   box-shadow:none;
+  font-family:var(--th-font-mono, ui-monospace, Consolas, monospace);
+  letter-spacing:.12em;
+  text-transform:uppercase;
 }
 body.archive-rebuild .line-action::before,
 body.archive-rebuild .line-action::after { content:none; }
 body.archive-rebuild .line-action__word { display:inline-block; }
+body.archive-rebuild .line-action .hud-icon { flex:none; opacity:.78; transition:color .18s ease, opacity .18s ease; }
 body.archive-rebuild .line-action:hover > .line-action__word,
 body.archive-rebuild .line-action:focus-visible > .line-action__word,
 body.archive-rebuild .trial-audio-launcher:hover .line-action__word,
@@ -22,6 +27,10 @@ body.archive-rebuild .trial-audio-launcher:focus-visible .line-action__word {
   text-decoration-thickness:1px;
   text-underline-offset:4px;
 }
+body.archive-rebuild .line-action:hover .hud-icon,
+body.archive-rebuild .line-action:focus-visible .hud-icon,
+body.archive-rebuild .trial-audio-launcher:hover .hud-icon,
+body.archive-rebuild .trial-audio-launcher:focus-visible .hud-icon { color:var(--th-accent, #84d9e5); opacity:1; }
 body.archive-rebuild .line-action:focus-visible,
 body.archive-rebuild .trial-audio-launcher:focus-visible { outline:2px solid var(--th-accent, #84d9e5); outline-offset:2px; }
 

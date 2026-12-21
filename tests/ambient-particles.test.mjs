@@ -3,13 +3,19 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 const source = stripTypeScriptTypes(readFileSync(new URL('../src/lib/ambientParticles.ts', import.meta.url), 'utf8'));
-const { createGalaxyParticles, galaxyPose, createGalaxy } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const { createGalaxyParticles, galaxyPose, createGalaxy, GALAXY_COUNTS } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
 test('the seeded galaxy has bounded depth and separates ambient dust from reactive particles', () => {
   const stars = createGalaxyParticles();
   assert.deepEqual(stars, createGalaxyParticles());
-  assert.equal(stars.length, 540);
+  // HUD density refresh: field 122 -> 420 (3.4x), arms 396 -> 900 (2.3x), total 2.58x.
+  assert.deepEqual(GALAXY_COUNTS, { field: 420, arm: 900, reactive: 72, total: 1392 });
+  assert.equal(stars.length, 1392);
+  assert.ok(stars.length >= 540 * 2, 'at least twice the original star-dust population');
   assert.equal(stars.filter(star => star.reactive).length, 72);
+  const ambient = stars.filter(star => !star.reactive);
+  assert(ambient.every(star => star.size < 1.2), 'ambient particles are finer than the original 1.72px ceiling');
+  assert(stars.filter(star => star.size < .9).length > 900, 'most particles are fine, sub-pixel stardust');
   for (const star of stars) {
     const quiet = galaxyPose(star, 10, 0, 300);
     const loud = galaxyPose(star, 10, .8, 300);

@@ -30,7 +30,7 @@ function instrument() {
   CanvasRenderingContext2D.prototype.fillRect = function(...args) {
     if (this.canvas.id === 'archive-galaxy') {
       const batch = probe.batches.at(-1);
-      batch[/#ffe2ad|#a3eaff/i.test(this.fillStyle) ? 'reactive' : 'dust']++;
+      batch[/#e8f3f5|#9ceaf4/i.test(this.fillStyle) ? 'reactive' : 'dust']++;
     }
     return fill.apply(this, args);
   };
@@ -175,7 +175,12 @@ function instrument() {
         return {backingPixels:canvas.width*canvas.height, batches:batches.length, reads,
           maxDraws:Math.max(0,...batches.map(b=>b.dust+b.reactive)), reactiveBatches:batches.filter(b=>b.reactive>0).length};
       });
-      assert(cost.backingPixels<=1_350_000 && cost.maxDraws<=540);
+      // HUD density refresh: the seeded field is 1392 particles (was 540).
+      assert(cost.backingPixels<=1_350_000 && cost.maxDraws<=1392);
+      if (variant !== 'reduce') assert(cost.maxDraws > 540, 'more particles are painted per frame than the old 540 ceiling');
+      // Reduce draws its single static backdrop; hash checks above prove it never animates.
+      assert.ok(cost.maxDraws <= 1392);
+      assert.equal(await page.evaluate(()=>document.querySelector('#archive-galaxy').dataset.particles), '1392');
       assert.equal(cost.reactiveBatches>0,variant==='native'||variant==='delayed');
       assert.deepEqual(errors,[]);
       results.push({variant, cost, timeHeld:first.clock, timeResumed:resumed.clock});

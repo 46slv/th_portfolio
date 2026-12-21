@@ -1,5 +1,15 @@
 ---
-const { archivePreview = false } = Astro.props;
+interface Props {
+  archivePreview?: boolean;
+  worksCount?: number;
+  yearRange?: string;
+}
+const { archivePreview = false, worksCount, yearRange } = Astro.props;
+const meta = [
+  typeof worksCount === 'number' ? `${worksCount} WORKS` : 'SOURCE READY',
+  yearRange || null,
+  'SIGNAL STANDBY',
+].filter(Boolean).join(' · ');
 ---
 <button
   id="start-overlay"
@@ -9,7 +19,19 @@ const { archivePreview = false } = Astro.props;
   aria-label={archivePreview ? 'Boot archive and start audio' : 'Initialize site experience and audio'}
 >
   {archivePreview ? (
-    <span class="start-overlay__command" aria-hidden="true"><span class="start-overlay__word">boot</span><span class="start-overlay__cursor" aria-hidden="true"></span></span>
+    <span class="start-overlay__hud" aria-hidden="true">
+      <svg class="start-overlay__glyph" viewBox="0 0 96 96">
+        <circle cx="48" cy="48" r="31" />
+        <circle class="start-overlay__guide" cx="48" cy="48" r="20" />
+        <path d="M48 6v13 M48 77v13 M6 48h13 M77 48h13" />
+        <path class="start-overlay__sweep" d="M48 48 71 33" />
+        <circle class="start-overlay__core" cx="48" cy="48" r="1.6" />
+      </svg>
+      <span class="start-overlay__caption">TH ARCHIVE // BOOT SEQUENCE</span>
+      <span class="start-overlay__command"><span class="start-overlay__word">boot</span><span class="start-overlay__cursor" aria-hidden="true"></span></span>
+      <span class="start-overlay__meta">{meta}</span>
+      <span class="start-overlay__hint">CLICK / ENTER / SPACE</span>
+    </span>
   ) : (
     <>
       <span class="text-cyan-400 text-[10px] tracking-[0.4em] animate-pulse uppercase border border-cyan-400/50 px-4 py-2 bg-black/60">Initialize System</span>
@@ -41,7 +63,53 @@ const { archivePreview = false } = Astro.props;
   }
 
   #start-overlay.start-overlay--boot {
-    background: #000;
+    background:
+      radial-gradient(ellipse 34% 26% at 50% 48%, rgba(26, 44, 50, 0.36), transparent 100%),
+      #000;
+    gap: 0;
+  }
+
+  .start-overlay__hud {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: #9fb4ba;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    text-transform: uppercase;
+  }
+
+  .start-overlay__glyph {
+    width: 84px;
+    height: 84px;
+    margin-bottom: 6px;
+    overflow: visible;
+    fill: none;
+    stroke: rgba(163, 186, 192, 0.55);
+    stroke-width: 1;
+    color: #84d9e5;
+  }
+
+  .start-overlay__glyph .start-overlay__guide {
+    stroke: rgba(134, 160, 167, 0.28);
+    stroke-dasharray: 1 4;
+  }
+
+  .start-overlay__glyph .start-overlay__sweep {
+    stroke: currentColor;
+    opacity: 0.85;
+    transform-origin: 48px 48px;
+  }
+
+  .start-overlay__glyph .start-overlay__core {
+    fill: currentColor;
+    stroke: none;
+  }
+
+  .start-overlay__caption {
+    font-size: 9px;
+    letter-spacing: 0.24em;
+    color: #7f959b;
   }
 
   .start-overlay__command {
@@ -51,9 +119,9 @@ const { archivePreview = false } = Astro.props;
     /* Reserve the finished command's width, including the space before its caret. */
     inline-size: calc(4ch + 0.35em + 1px);
     white-space: nowrap;
-    color: #67e8ff;
-    font: 18px/1.25 ui-monospace, monospace;
-    letter-spacing: 0;
+    color: #84d9e5;
+    font: 13px/1.3 ui-monospace, "Cascadia Mono", Consolas, monospace;
+    letter-spacing: 0.08em;
     text-align: start;
     text-transform: none;
   }
@@ -68,12 +136,30 @@ const { archivePreview = false } = Astro.props;
     border-inline-start: 1px solid currentColor;
   }
 
+  .start-overlay__meta {
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    color: #7f959b;
+  }
+
+  .start-overlay__hint {
+    font-size: 8px;
+    letter-spacing: 0.22em;
+    color: #5f7479;
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .start-overlay__word {
       animation: start-overlay-type 640ms steps(1, end) both;
     }
     .start-overlay__cursor {
       animation: start-overlay-caret 160ms step-end both;
+    }
+    .start-overlay__sweep {
+      animation: start-overlay-sweep 2600ms linear both;
+    }
+    .start-overlay__glyph {
+      animation: start-overlay-ring 900ms ease-out both;
     }
   }
 
@@ -87,6 +173,16 @@ const { archivePreview = false } = Astro.props;
     to { inline-size: 4ch; }
   }
 
+  @keyframes start-overlay-sweep {
+    from { transform: rotate(0deg); opacity: 0.35; }
+    to { transform: rotate(140deg); opacity: 0.85; }
+  }
+
+  @keyframes start-overlay-ring {
+    from { opacity: 0.3; transform: scale(0.94); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
   #start-overlay.hidden {
     opacity: 0;
     visibility: hidden;
@@ -94,7 +190,7 @@ const { archivePreview = false } = Astro.props;
   }
 
   #start-overlay:focus-visible {
-    outline: 1px solid rgba(34, 211, 238, 0.85);
+    outline: 1px solid rgba(132, 217, 229, 0.85);
     outline-offset: -8px;
   }
 </style>

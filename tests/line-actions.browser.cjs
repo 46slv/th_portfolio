@@ -30,16 +30,26 @@ async function main() {
         const boot=page.locator('#start-overlay');
         // This check measures the final caret; the early activation and typing stages
         // are covered separately. Wait for the finite type-on, not the dismissal.
-        await boot.evaluate(el=>Promise.all(el.querySelector('.start-overlay__command').getAnimations({subtree:true}).map(a=>a.finished)));
+        await boot.evaluate(el=>Promise.all(Array.from(el.querySelectorAll('.start-overlay__command *, .start-overlay__glyph *')).flatMap(node=>node.getAnimations()).map(a=>a.finished)));
         const entry = await boot.evaluate(el=>{
-          const command=el.querySelector(':scope > .start-overlay__command'), cursor=command.querySelector(':scope > .start-overlay__cursor');
+          const hud=el.querySelector(':scope > .start-overlay__hud');
+          const command=el.querySelector('.start-overlay__command'), cursor=command.querySelector('.start-overlay__cursor');
           const box=cursor.getBoundingClientRect(), range=document.createRange();
           range.setStart(command,0); range.setEndBefore(cursor);
-          return {text:el.innerText,count:el.children.length, thin:box.width===1&&box.height>=12,
+          const textNodes=[...el.querySelectorAll('.start-overlay__command, .start-overlay__command *, .start-overlay__caption, .start-overlay__meta, .start-overlay__hint')].filter(node=>node.getClientRects().length);
+          const fontSizes=textNodes.map(node=>parseFloat(getComputedStyle(node).fontSize)).filter(Number.isFinite);
+          return {commandText:command.innerText.replace(/\s+/g,''), hudHidden:hud.getAttribute('aria-hidden'), commandCount:el.querySelectorAll('.start-overlay__command').length,
+            glyph:Boolean(el.querySelector('.start-overlay__glyph')), caption:el.querySelector('.start-overlay__caption')?.textContent,
+            meta:el.querySelector('.start-overlay__meta')?.textContent, hint:el.querySelector('.start-overlay__hint')?.textContent,
+            thin:box.width===1&&box.height>=10, maxFont:Math.max(...fontSizes),
             trailing:box.left>=range.getBoundingClientRect().right, decorative:cursor.getAttribute('aria-hidden')==='true',
             generated:[el,command,cursor].flatMap(node=>['::before','::after'].map(pseudo=>getComputedStyle(node,pseudo).content))};
         });
-        assert.equal(entry.text,'boot'); assert.equal(entry.count,1);
+        // Compact HUD boot sequence: crosshair glyph, typed micro command, real counts, explicit input hint.
+        assert.equal(entry.commandText,'boot'); assert.equal(entry.commandCount,1); assert.equal(entry.hudHidden,'true');
+        assert(entry.glyph && entry.caption==='TH ARCHIVE // BOOT SEQUENCE' && /WORKS/.test(entry.meta) && /SIGNAL STANDBY/.test(entry.meta));
+        assert.equal(entry.hint,'CLICK / ENTER / SPACE');
+        assert.ok(entry.maxFont<=14,'boot stays a quiet micro-HUD, not a large button: '+entry.maxFont+'px');
         assert(entry.thin && entry.trailing && entry.decorative && entry.generated.every(s=>s==='none'||s==='normal'));
         assert.match(await boot.getAttribute('aria-label'),/boot.*audio/i);
         await activate(boot,touch);
@@ -75,7 +85,7 @@ async function main() {
         const outlines = () => wheel.evaluate(el=>[getComputedStyle(el).outlineStyle,getComputedStyle(el).boxShadow]);
         await activate(wheel,touch);
         assert.deepEqual(await outlines(),['none','none']);
-        assert.equal(await wheel.locator('.line-action__word:visible').innerText(),'Close');
+        assert.equal(await wheel.locator('.line-action__word:visible').innerText(),'CLOSE');
         await wheel.focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
         assert.match(await wheel.locator('.line-action__word:visible').evaluate(el=>getComputedStyle(el).textDecorationLine),/underline/);
         assert.deepEqual(await outlines(),['none','none']);

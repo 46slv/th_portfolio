@@ -1,6 +1,7 @@
 ---
 import type { Work } from '../../types/work';
 import DrawerTrigger from '../ui/DrawerTrigger.astro';
+import HudIcon from '../ui/HudIcon.astro';
 
 interface WheelEntry {
   id: string;
@@ -25,6 +26,16 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
     opacity: .12 + (1 - edge) * .72, blur: edge * 1.2,
   };
 });
+const orbitTicks = Array.from({ length: 60 }, (_, i) => {
+  const angle = i * Math.PI * 2 / 60;
+  const major = i % 5 === 0;
+  const inner = major ? 89 : 94;
+  return {
+    x1: 100 + 98 * Math.cos(angle), y1: 100 + 98 * Math.sin(angle),
+    x2: 100 + inner * Math.cos(angle), y2: 100 + inner * Math.sin(angle),
+    opacity: major ? .55 : .24,
+  };
+});
 ---
 
 <section id="archive-wheel" class="archive-wheel is-collapsed" aria-label="Works archive wheel" tabindex={cleanTrial ? -1 : 0} data-centred-trial={String(centredTrial)} data-clean-trial={String(cleanTrial)}>
@@ -34,8 +45,15 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
     {trialTicks.map((tick) => <line x1={tick.x1} y1={tick.y1} x2={tick.x2} y2={tick.y2} opacity={tick.opacity}
       style={tick.blur > .1 ? ('filter:blur(' + tick.blur + 'px)') : undefined} />)}
   </svg>}
+  {centredTrial && <svg class="archive-wheel__orbit-ring" viewBox="0 0 200 200" aria-hidden="true">
+    <circle class="archive-wheel__orbit-rim" cx="100" cy="100" r="98" fill="none" />
+    <circle class="archive-wheel__orbit-guide" cx="100" cy="100" r="72" fill="none" />
+    {orbitTicks.map((tick) => <line x1={tick.x1} y1={tick.y1} x2={tick.x2} y2={tick.y2} opacity={tick.opacity} />)}
+    <circle class="archive-wheel__orbit-track" data-orbit-track cx="100" cy="100" r="98" fill="none" stroke="transparent" stroke-width="16" />
+  </svg>}
   <DrawerTrigger controls="archive-wheel-rail" class={cleanTrial ? 'archive-wheel__toggle line-action' : 'archive-wheel__toggle'} data-wheel-toggle aria-label="Toggle archive wheel">
     {cleanTrial ? <>
+      <HudIcon name="wheel" size={12} class="archive-wheel__toggle-icon" />
       <span class="archive-wheel__quiet-open line-action__word" aria-hidden="true"><span class="archive-wheel__arc-label">Wheel</span><span class="archive-wheel__portrait-label">Browse works</span></span>
       <span class="archive-wheel__quiet-close line-action__word" aria-hidden="true">Close</span>
     </> : <span class="archive-wheel__toggle-mark"></span>}
@@ -542,13 +560,13 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
 <script>
   import { getSelectedWork, setSelectedWork, subscribe } from '../../lib/workSelectionStore';
   import { dispatchArchiveFilter, dispatchArchiveSelection, isArchiveWheelCommit } from '../../lib/archiveSelectionBrowser';
-  import { lightGestureGap, ownWheel, movedFromWheel, decideDirectWheel, decideDocumentWheel, insideWheelViewport, insideOpenDisc, resolveMeasuredWheel } from '../../lib/archiveWheelInput';
+  import { lightGestureGap, ownWheel, movedFromWheel, decideDirectWheel, decideDocumentWheel, insideWheelViewport, insideOpenDisc, insideOrbitRing, resolveMeasuredWheel } from '../../lib/archiveWheelInput';
   import type { WheelHit } from '../../lib/archiveWheelInput';
   import { clampVelocity, projectCoast, advanceCoast } from '../../lib/archiveWheelCoast';
   import { wheelDeltaPixels } from '../../lib/archiveWheelDelta';
   import { estimateWheelSpeed } from '../../lib/archiveWheelSpeed';
   import { archivePortraitMedia } from '../../lib/archivePortrait';
-  import { circularStationPose, stationEmphasis } from './wheelGeometry';
+  import { circularStationPose, orbitStationPose, stationEmphasis } from './wheelGeometry';
 
   const wheel = document.getElementById('archive-wheel');
   const rail = wheel?.querySelector<HTMLElement>('[data-wheel-rail]');
@@ -561,6 +579,10 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
   const cleanTrial = wheel?.dataset.cleanTrial === 'true';
   const centredTrial = wheel?.dataset.centredTrial === 'true';
   const rebuild = centredTrial && cleanTrial && document.body.classList.contains('archive-rebuild');
+  // ?wheel=orbit is resolved before paint into the root dataset by the page.
+  // Anything else keeps the default right-edge half-circle arc.
+  const orbit = centredTrial && document.documentElement?.dataset?.wheelShape === 'orbit';
+  const runtimeOrbit = orbit;
   const portrait = rebuild ? archivePortraitMedia() : null;
   const blocked = () => Boolean(wheel?.closest('[inert]'));
   const graphAnchor = centredTrial && !rebuild ? document.getElementById('map-target') : null;
@@ -638,7 +660,8 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
     window.clearTimeout(ownerTimer);
     ownerTimer = window.setTimeout(clearWheelOwnership, lightGestureGap);
   }
-  const trialArc = cleanTrial ? wheel?.querySelector<SVGSVGElement>('.archive-wheel__trial-arc') : null;
+  const trialArc = cleanTrial && !orbit ? wheel?.querySelector<SVGSVGElement>('.archive-wheel__trial-arc') : null;
+  const orbitRing = orbit ? wheel?.querySelector<SVGSVGElement>('.archive-wheel__orbit-ring') ?? null : null;
   function handleCleanWheel(event: WheelEvent) {
     if (event.defaultPrevented) return; // Already consumed by the direct listener (or another owner).
     const active = Boolean(wheel && !wheel.classList.contains('is-collapsed') && !blocked());
@@ -648,7 +671,7 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
       defaultPrevented: event.defaultPrevented, active, ctrlKey: event.ctrlKey,
       // Classify only when active. Protected surfaces beat both continuation
       // and a direct title/track hit in the document fallback.
-      directHit: classify && Boolean(target.closest('[data-trial-track],[data-wheel-work]')),
+      directHit: classify && Boolean(target.closest('[data-trial-track],[data-wheel-work]') || (orbit && target.closest('[data-orbit-track]'))),
       protectedHit: classify && Boolean(target.closest('[data-work],#point-preview,#trial-detail,.trial-drawer,#archive-trial-controls,#start-overlay,[data-wheel-toggle],[data-wheel-step],button:not([data-wheel-work]),a,input,textarea,select,summary,label,[role="button"],[contenteditable="true"]')),
       x: event.clientX, y: event.clientY, at: nowMs(), lastHit: lastWheelHit,
     });
@@ -658,9 +681,15 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
     if (decision === 'measure') {
       const point = { x: event.clientX, y: event.clientY };
       const viewport = { width: window.innerWidth, height: window.innerHeight };
-      outcome = resolveMeasuredWheel(insideOpenDisc(
-        point, viewport, !portrait?.matches && insideWheelViewport(point, viewport) ? trialArc?.getBoundingClientRect() ?? null : null,
-      ));
+      if (orbit) {
+        outcome = resolveMeasuredWheel(insideOrbitRing(
+          point, viewport, !portrait?.matches && insideWheelViewport(point, viewport) ? orbitRing?.getBoundingClientRect() ?? null : null,
+        ));
+      } else {
+        outcome = resolveMeasuredWheel(insideOpenDisc(
+          point, viewport, !portrait?.matches && insideWheelViewport(point, viewport) ? trialArc?.getBoundingClientRect() ?? null : null,
+        ));
+      }
     }
     if (outcome === 'clear') clearWheelOwnership();
     if (outcome !== 'consume') return;
@@ -701,6 +730,7 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
     if (wasCollapsed === collapsed) return;
 
     wheel?.classList.toggle('is-collapsed', collapsed);
+    document.body.classList.toggle('wheel-expanded', !collapsed);
     if (wheel && cleanTrial) wheel.tabIndex = collapsed ? -1 : 0;
     toggle?.setAttribute('aria-expanded', String(!collapsed));
     syncToggleName();
@@ -1142,11 +1172,16 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
 
     const centerIndex = nearestIndex();
     if (rebuild && wheel) wheel.dataset.wheelOffset = String(wheelOffset);
-    const startIndex = readingDock ? centerIndex : Math.max(0, Math.floor(wheelOffset) - renderRadius);
-    const endIndex = readingDock ? centerIndex : Math.min(list.length - 1, Math.ceil(wheelOffset) + renderRadius);
+    // The Orbit dial fans labels all around the hollow ring, so it renders a
+    // wider station span than the half-disc arc.
+    const range = runtimeOrbit && !readingDock ? 6 : renderRadius;
+    const startIndex = readingDock ? centerIndex : Math.max(0, Math.floor(wheelOffset) - range);
+    const endIndex = readingDock ? centerIndex : Math.min(list.length - 1, Math.ceil(wheelOffset) + range);
     const nextRenderedItems = new Set<HTMLElement>();
     const compact = compactQuery?.matches ?? false;
-    const radius = trialRadius;
+    // The arc's container is one radius wide; the full-circle Orbit dial is a
+    // full diameter, so its radial station maths uses half the box width.
+    const radius = orbit && trialRadius !== undefined ? trialRadius / 2 : trialRadius;
 
     for (let visibleIndex = startIndex; visibleIndex <= endIndex; visibleIndex += 1) {
       const item = list[visibleIndex];
@@ -1168,7 +1203,14 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
       if (rebuild && current) item.setAttribute('aria-current', 'true');
       else item.removeAttribute('aria-current');
 
-      if (radius !== undefined) {
+      if (runtimeOrbit && radius !== undefined) {
+        const { x, y, rotation, scale, withinArc, opacity, selectable } = orbitStationPose(distance, radius, list.length, compact);
+        item.style.transform = `translate3d(${x}px, ${y}px, 0) translateY(-50%) rotate(${rotation}rad) scale(${scale})`;
+        item.style.visibility = withinArc && opacity > .02 ? 'visible' : 'hidden';
+        item.style.opacity = String(opacity);
+        item.style.pointerEvents = selectable ? 'auto' : 'none';
+        item.tabIndex = selectable ? 0 : -1;
+      } else if (radius !== undefined) {
         const { x, y, rotation, scale, withinArc, opacity, selectable } = circularStationPose(distance, radius, compact, cleanTrial);
         item.style.transform = `translate3d(${x}px, ${y}px, 0) translateY(-50%) rotate(${rotation}rad) scale(${scale})`;
         item.style.visibility = withinArc ? 'visible' : 'hidden';
@@ -1214,7 +1256,7 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
       const controlHit = !collapsed && !event.ctrlKey && Boolean(target.closest('[data-wheel-toggle],[data-wheel-step]'));
       const decision = decideDirectWheel({
         collapsed, ctrlKey: event.ctrlKey, controlHit,
-        directHit: !collapsed && !event.ctrlKey && !controlHit && Boolean(target.closest('[data-trial-track],[data-wheel-work]')),
+        directHit: !collapsed && !event.ctrlKey && !controlHit && Boolean(target.closest('[data-trial-track],[data-wheel-work]') || (orbit && target.closest('[data-orbit-track]'))),
         x: event.clientX, y: event.clientY, at: nowMs(), lastHit: lastWheelHit,
       });
       if (decision === 'clear') clearWheelOwnership();
@@ -1245,7 +1287,7 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
     if (target.closest('[data-wheel-toggle],[data-wheel-step]')) return;
     if (portrait?.matches) {
       if (!event.isPrimary || event.button !== 0 || !target.closest('[data-wheel-work]')) return;
-    } else if (centredTrial && !target.closest('[data-trial-track]')) return;
+    } else if (centredTrial && !target.closest(orbit ? '[data-orbit-track]' : '[data-trial-track]')) return;
     setCollapsed(false);
     if (cleanTrial) cancelWheelMotion();
     else clearSettleTimer();

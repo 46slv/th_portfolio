@@ -6,11 +6,14 @@ body.archive-rebuild {
 
 body.archive-rebuild #archive-wheel .archive-wheel__item { transition:none; }
 body.archive-rebuild #archive-wheel .archive-wheel__arc-rim {
-  display:initial; stroke:#7f98a0; stroke-opacity:.30; stroke-width:1; vector-effect:non-scaling-stroke;
+  display:initial; stroke:#9fb4ba; stroke-opacity:.36; stroke-width:1; vector-effect:non-scaling-stroke;
 }
 body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
   display:initial; stroke:#9fb4ba; stroke-width:1; filter:none!important;
 }
+/* The full Orbit dial exists only for ?wheel=orbit on desktop. */
+body.archive-rebuild #archive-wheel .archive-wheel__orbit-ring { display:none; }
+
 @media (width > 600px), (orientation:landscape) {
   body.archive-rebuild #archive-wheel {
     --wheel-idle-radius: clamp(48px, 9dvh, 68px);
@@ -19,10 +22,10 @@ body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
     top:50dvh; transform:translateY(-50%); bottom:auto;
   }
   body.archive-rebuild #archive-wheel::before { display:none; }
-  /* Hide only decoration; the SVG track and half-disc still handle input. */
-  body.archive-rebuild #archive-wheel .archive-wheel__arc-rim,
+  /* One actual half-circle for both poses, centred on the same right-edge hub.
+     The rim is a single hairline; individual tick marks only show when idle. */
+  body.archive-rebuild #archive-wheel .archive-wheel__arc-rim { display:initial; }
   body.archive-rebuild #archive-wheel:not(.is-collapsed) .archive-wheel__trial-arc line:not([data-trial-track]) { display:none; }
-  /* One actual half-circle for both poses, centred on the same right-edge hub. */
   body.archive-rebuild #archive-wheel .archive-wheel__trial-arc {
     inset:50% 0 auto auto; width:var(--archive-wheel-radius); height:calc(2 * var(--archive-wheel-radius));
     transform:translateY(-50%); transition:none;
@@ -37,24 +40,29 @@ body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
   }
   body.archive-rebuild #archive-wheel [data-trial-track] { stroke-width:22px; vector-effect:non-scaling-stroke; }
   body.archive-rebuild #archive-wheel [data-wheel-toggle] {
-    right:0; width:56px; height:44px; top:var(--wheel-actions-top);
-    transform:none; justify-content:center;
+    right:0; width:auto; min-width:44px; height:44px; top:var(--wheel-actions-top);
+    transform:none; justify-content:center; gap:6px; padding-inline:10px;
   }
   body.archive-rebuild #archive-wheel.is-collapsed [data-wheel-toggle] {
-    right:0; top:50%; width:var(--wheel-idle-radius); height:44px;
-    transform:translateY(-50%); padding-inline-start:12px;
+    right:0; top:50%; width:auto; min-width:44px; height:44px;
+    transform:translateY(-50%); padding-inline:10px 12px;
   }
+  body.archive-rebuild #archive-wheel .archive-wheel__toggle-icon { opacity:.75; }
   body.archive-rebuild #archive-wheel .archive-wheel__quiet-open,
-  body.archive-rebuild #archive-wheel .archive-wheel__quiet-close { font-size:12px; }
+  body.archive-rebuild #archive-wheel .archive-wheel__quiet-close {
+    font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+  }
   body.archive-rebuild #archive-wheel .archive-wheel__step-controls {
-    top:var(--wheel-actions-top); right:60px; left:auto; width:auto; height:44px;
+    top:var(--wheel-actions-top); right:auto; left:auto; width:auto; height:44px;
     display:flex; gap:2px; transform:none;
+    /* position relative to the toggle's right edge */
+    right:calc(var(--wheel-toggle-width, 82px) + 4px);
   }
   body.archive-rebuild #archive-wheel.is-collapsed .archive-wheel__step-controls { display:none; }
   body.archive-rebuild #archive-wheel [data-wheel-step] {
-    position:static; inset:auto; transform:none; min-width:44px; width:49px; height:44px;
+    position:static; inset:auto; transform:none; min-width:44px; width:auto; padding-inline:9px; height:44px;
     opacity:1; pointer-events:auto; color:var(--th-text);
-    font-family:var(--th-font-mono); font-size:12px; font-weight:400;
+    font-family:var(--th-font-mono); font-size:11px; letter-spacing:.12em; font-weight:400;
   }
   body.archive-rebuild #archive-wheel .archive-wheel__quiet-open { color:var(--th-ink); }
   body.archive-rebuild #archive-wheel .archive-wheel__quiet-close { color:var(--th-text); }
@@ -65,20 +73,21 @@ body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
     grid-template-columns:max-content minmax(0,1fr); grid-template-areas:"title title" "year artist";
     align-content:center; gap:2px 6px; text-align:left; color:var(--th-text);
     font-family:var(--th-font-mono);
-    background:linear-gradient(90deg,rgba(8,15,20,.82),rgba(8,15,20,.42) 80%,transparent);
+    background:linear-gradient(90deg,rgba(6,12,16,.62),rgba(6,12,16,.22) 72%,transparent);
+    border-left:1px solid rgba(134,160,167,.2);
   }
   body.archive-rebuild #archive-wheel .archive-wheel__title {
     display:block; white-space:normal; font-family:var(--th-font-sans); font-size:13px; font-weight:400;
     line-height:1.15; text-transform:none;
   }
-  body.archive-rebuild #archive-wheel .archive-wheel__year { color:#7fb9c3; }
-  body.archive-rebuild #archive-wheel .archive-wheel__artist { color:#81959b; }
+  body.archive-rebuild #archive-wheel .archive-wheel__year { color:#93a8ad; }
+  body.archive-rebuild #archive-wheel .archive-wheel__artist { color:#7f9298; }
   body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected {
     color:var(--th-ink-strong);
-    background:linear-gradient(90deg,rgba(10,24,30,.88),rgba(10,24,30,.54) 80%,transparent);
+    background:linear-gradient(90deg,rgba(8,20,26,.7),rgba(8,20,26,.32) 70%,transparent);
   }
-  body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__title { font-size:15px; font-weight:400; }
-  body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__year { color:#98d4de; }
+  body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__title { font-size:14px; font-weight:400; }
+  body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__year { color:#a8c4c9; }
   body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__artist { color:#a1b6bc; }
   body.archive-rebuild #archive-wheel .archive-wheel__title > .line-action__word {
     display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
@@ -90,7 +99,90 @@ body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
     padding:10px; background:linear-gradient(90deg,rgba(11,22,28,.82),transparent); color:var(--th-muted);
     font-family:var(--th-font-mono); font-size:12px; line-height:1.35;
   }
+
+  /* ==== B: full-circle hollow Orbit dial (?wheel=orbit) ====
+     The square container never paints a surface. Only the circumference
+     track, the radially anchored labels and the edge controls take input. */
+  html.wheel-orbit body.archive-rebuild #archive-wheel[data-centred-trial="true"] {
+    --orbit-size: min(64dvh, 40vw, 560px);
+    right:calc(var(--th-safe-right, 0px) + 4px); top:50dvh; bottom:auto;
+    width:var(--orbit-size); height:var(--orbit-size);
+    transform:translateY(-50%);
+    overflow:visible; contain:none; padding:0;
+    transition:opacity .24s ease;
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel[data-centred-trial="true"] .archive-wheel__trial-arc { display:none; }
+  html.wheel-orbit body.archive-rebuild #archive-wheel[data-centred-trial="true"] .archive-wheel__orbit-ring {
+    display:block; position:absolute; inset:0; width:100%; height:100%; overflow:visible;
+    pointer-events:none;
+    transition:transform .32s cubic-bezier(.22,1,.36,1);
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel.is-collapsed .archive-wheel__orbit-ring {
+    transform:scale(.22); transform-origin:100% 50%;
+  }
+  @media (prefers-reduced-motion:reduce) {
+    html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__orbit-ring { transition:none; }
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__orbit-rim {
+    stroke:rgba(163,186,192,.42); stroke-width:1; vector-effect:non-scaling-stroke;
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__orbit-guide {
+    stroke:rgba(134,160,167,.14); stroke-width:1; stroke-dasharray:1 5; vector-effect:non-scaling-stroke;
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__orbit-ring line {
+    stroke:#9fb4ba; stroke-width:1; vector-effect:non-scaling-stroke;
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__orbit-track {
+    pointer-events:stroke; touch-action:none; cursor:grab; vector-effect:non-scaling-stroke; stroke-width:16px;
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel.is-dragging .archive-wheel__orbit-track { cursor:grabbing; }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__rail {
+    position:absolute; inset:0; overflow:visible; pointer-events:none; clip-path:none; transform:none; opacity:1;
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel.is-collapsed .archive-wheel__rail {
+    opacity:0; pointer-events:none; clip-path:inset(0 0 0 100%);
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__item {
+    left:50%; right:auto; top:50%; width:clamp(92px, 27%, 150px); min-height:36px;
+    padding:2px 4px; transform-origin:left center; text-align:left;
+    color:var(--th-text); font-family:var(--th-font-mono);
+    grid-template-columns:max-content minmax(0,1fr); grid-template-areas:"title title" "year artist";
+    align-content:center; gap:1px 6px;
+    border:0; background:none;
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__title { font-size:12px; }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected {
+    border:0; background:none;
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__title {
+    font-size:14px; color:#effafc;
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__year { color:#9be5ef; }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__artist { color:#a8c4c9; }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__year { color:#8fa4a9; }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__artist { color:#788b90; }
+  html.wheel-orbit body.archive-rebuild #archive-wheel [data-wheel-empty] {
+    left:50%; right:auto; top:50%; transform:translate(-50%,-50%); text-align:center; background:none; width:70%;
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel [data-wheel-toggle] {
+    right:0; top:50%; width:auto; min-width:44px; height:44px; transform:translateY(-50%);
+    justify-content:center; gap:6px; padding-inline:10px;
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel.is-collapsed [data-wheel-toggle] {
+    right:0; top:50%; width:auto; padding-inline:10px 12px; transform:translateY(-50%);
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel .archive-wheel__step-controls {
+    top:50%; right:72px; left:auto; width:auto; height:44px;
+    display:flex; gap:2px; transform:translateY(-50%);
+  }
+  html.wheel-orbit body.archive-rebuild #archive-wheel.is-collapsed .archive-wheel__step-controls { display:none; }
+  html.wheel-orbit body.archive-rebuild #archive-wheel [data-wheel-step] {
+    position:static; inset:auto; transform:none; min-width:44px; width:auto; padding-inline:9px; height:44px;
+    opacity:1; pointer-events:auto; color:var(--th-text);
+    font-family:var(--th-font-mono); font-size:11px; letter-spacing:.12em;
+  }
 }
+
 @media (min-width:761px) {
   body.archive-rebuild #archive-wheel { right:var(--th-safe-right, 0px); --wheel-idle-radius:calc(.19 * var(--archive-wheel-radius)); }
   body.archive-rebuild #archive-wheel .archive-wheel__item { width:min(164px,54%); }
@@ -98,4 +190,5 @@ body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
 }
 @media (forced-colors:active) {
   body.archive-rebuild #archive-wheel :is(.archive-wheel__arc-rim, .archive-wheel__trial-arc line) { stroke:CanvasText; }
+  body.archive-rebuild #archive-wheel :is(.archive-wheel__orbit-rim, .archive-wheel__orbit-guide, .archive-wheel__orbit-ring line) { stroke:CanvasText; }
 }

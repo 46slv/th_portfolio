@@ -1,0 +1,39 @@
+---
+interface Props {
+  name: 'tag' | 'year' | 'setting' | 'signal' | 'wheel' | 'close' | 'prev' | 'next' | 'play' | 'pause' | 'stop' | 'resume' | 'open' | 'observe' | 'corpus' | 'mode';
+  size?: number;
+  class?: string;
+}
+const { name, size = 12, class: className } = Astro.props;
+---
+
+<svg
+  class:list={["hud-icon", className]}
+  width={size}
+  height={size}
+  viewBox="0 0 16 16"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+  focusable="false"
+>
+  {name === 'tag' && <><path d="M2.5 8 6.5 4h7v8h-7z" /><circle cx="10.4" cy="8" r="1" /></>}
+  {name === 'year' && <><path d="M2.5 4.5h11v9h-11z M2.5 7.5h11 M5.5 2.5v3 M10.5 2.5v3" /></>}
+  {name === 'setting' && <><path d="M2.5 4.5h11 M2.5 8h11 M2.5 11.5h11" /><circle cx="5.5" cy="4.5" r="1.2" /><circle cx="10.5" cy="8" r="1.2" /><circle cx="6.5" cy="11.5" r="1.2" /></>}
+  {name === 'signal' && <><path d="M1.5 8h1.8l1.2-4 2.1 8 1.8-6 1.2 4 1-2h2.9" /></>}
+  {name === 'wheel' && <><circle cx="8" cy="8" r="5.6" /><circle cx="8" cy="8" r="1.1" /><path d="M8 2.4v3.5 M2.4 8h3.5 M10.1 10.1l2.5 2.5" /></>}
+  {name === 'close' && <><path d="M4 4l8 8 M12 4l-8 8" /></>}
+  {name === 'prev' && <><path d="M10 3.5 5.5 8 10 12.5" /></>}
+  {name === 'next' && <><path d="M6 3.5 10.5 8 6 12.5" /></>}
+  {name === 'play' && <><path d="M5 3.5 12.5 8 5 12.5z" /></>}
+  {name === 'pause' && <><path d="M5.5 3.5v9 M10.5 3.5v9" /></>}
+  {name === 'stop' && <><path d="M4 4h8v8H4z" /></>}
+  {name === 'resume' && <><path d="M5 3.5 12.5 8 5 12.5z" /></>}
+  {name === 'open' && <><path d="M6.5 3.5h6v6 M12.5 3.5 6.8 9.2 M9.5 4.5H4.5v7h7V8" /></>}
+  {name === 'observe' && <><circle cx="8" cy="8" r="4" /><path d="M8 1.5v3 M8 11.5v3 M1.5 8h3 M11.5 8h3" /></>}
+  {name === 'corpus' && <><circle cx="8" cy="8" r="5.5" /><path d="M2.5 8h11 M8 2.5c2 1.6 2 9.4 0 11 M8 2.5c-2 1.6-2 9.4 0 11" /></>}
+  {name === 'mode' && <><path d="M2.5 12.5 6 5l2.2 4.5L9.5 7l4 5.5z" /></>}
+</svg>

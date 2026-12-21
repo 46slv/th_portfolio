@@ -1,5 +1,11 @@
 const TAU = Math.PI * 2;
-const palette = ['#7894b5', '#8680ad', '#b4b8c8', '#8ebcba', '#ffe2ad', '#a3eaff'];
+// Muted silver stardust; only the two reactive classes carry white / cyan signal.
+const palette = ['#7d929a', '#8a98a2', '#b4c0c4', '#8fb0b4', '#e8f3f5', '#9ceaf4'];
+
+// Denser, finer star-dust: the field layer is 3.4x and the spiral arm layer is
+// 2.3x the original population, while the 72 audio-reactive particles keep
+// their exact displacement/size contract so the Lissajous acceptance holds.
+export const GALAXY_COUNTS = { field: 420, arm: 900, reactive: 72, total: 1392 } as const;
 
 export function createGalaxyParticles() {
   let seed = 290687;
@@ -7,9 +13,9 @@ export function createGalaxyParticles() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  return Array.from({ length: 540 }, (_, i) => {
-    const reactive = i >= 468;
-    const field = i < 122;
+  return Array.from({ length: GALAXY_COUNTS.total }, (_, i) => {
+    const reactive = i >= GALAXY_COUNTS.field + GALAXY_COUNTS.arm;
+    const field = i < GALAXY_COUNTS.field;
     const depth = random();
     const radius = .075 + .96 * (reactive ? .21 + .79 * random() : random() ** 1.28);
     const turn = (i % 3) * TAU / 3 + 2.46 * Math.log(1 + radius * 2.2)
@@ -19,8 +25,8 @@ export function createGalaxyParticles() {
     return {
       x: field ? (random() - .5) * 2.6 : .9 * u + .43 * v + .08,
       y: field ? (random() - .5) * 2.1 : -.43 * u + .9 * v + .05,
-      size: field ? .36 + 1.02 * depth ** 2 : .42 + 1.3 * depth ** 3,
-      alpha: field ? .10 + .24 * depth : .095 + .28 * depth,
+      size: field ? .18 + .66 * depth ** 2 : reactive ? .42 + 1.3 * depth ** 3 : .22 + .92 * depth ** 3,
+      alpha: field ? .07 + .18 * depth : reactive ? .095 + .28 * depth : .075 + .22 * depth,
       color: reactive ? 4 + (i % 2) : Math.floor(random() * 4),
       reactive, depth, phase: random() * TAU,
     };
@@ -45,6 +51,12 @@ export function createGalaxy(canvas: HTMLCanvasElement, onMotionChange: () => vo
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const context = canvas.getContext('2d');
   const particles = createGalaxyParticles().sort((a, b) => a.color - b.color);
+  if (canvas.dataset) {
+    canvas.dataset.particles = String(particles.length);
+    canvas.dataset.fieldParticles = String(GALAXY_COUNTS.field);
+    canvas.dataset.armParticles = String(GALAXY_COUNTS.arm);
+    canvas.dataset.reactiveParticles = String(GALAXY_COUNTS.reactive);
+  }
   let previousTime: number | null = null;
   let seconds = 0;
   let energy = 0;
