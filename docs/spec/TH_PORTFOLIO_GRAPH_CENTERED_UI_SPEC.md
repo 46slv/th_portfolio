@@ -45,7 +45,7 @@ Everything else exists to control, filter, browse, or inspect that Graph. The wo
 
 ### Entry and sound intent
 
-A deliberate visitor action is the entrance **with the music** and initiates the existing audio path. Do not convert it into unrelated browsing first and an optional audio button later. Do not autoplay before the gesture. Keep playback, Pause/Mute and failure/retry behaviour separate from the entrance's visual appearance; the final fallback and Pause-vs-Mute product choices are open.
+A deliberate visitor action is the entrance **with the music** and initiates the existing audio path. Do not convert it into unrelated browsing first and an optional audio button later. Do not autoplay before the gesture. Keep playback, Pause/Mute and failure/retry behaviour separate from the entrance's visual appearance; the final fallback and Mute policy remain open (the `/archive-rebuild/` Stop/Pause freeze is defined in §4.4).
 
 Relativistic Shift should feel like approaching light speed through sound and visuals, not merely change a number or recolour the HUD. Preserve the existing control and audio path while treating physical/artistic mapping, effected layers, and intensity as open. Do not infer fixed red/blue mapping, shader stack, or a new model parameter from this design pass.
 
@@ -295,14 +295,29 @@ The trail must not accumulate into an opaque scribble.
 
 If the output begins to resemble a line bundle, reduce persistence or point opacity.
 
-## 4.4 Pause / unavailable audio
+## 4.4 Pause / unified archive freeze / unavailable audio
 
-When audio is paused or unavailable:
+On `/archive-rebuild/`, the bottom-left `[data-archive-stop]` square and the Setting `#play-pause-btn` expose the **same single archive freeze toggle** (2026-12-22 owner decision). The bottom Stop square's freeze is the reference behaviour; Setting calls the same `archiveClock` operation. There is **no separate "scene Stop vs audio-only Pause"** on this route.
+
+Running state (audio ready):
+- Bottom square `aria-label="Stop archive"`; Setting button text `Pause`; HUD SIGNAL shows the live audio state (`LIVE`, or `MUTED` at zero gain); `body.dataset.archiveAudio` is `playing` (`starting` / `retry` during boot or failure).
+
+Frozen state (from either control):
+- Both controls toggle the same `archiveClock.stopped` state and the same freeze effects; alternating/cross-control sequences stay synchronized and rapid clicks settle on the last requested state without a parallel pause state.
+- The `AudioContext` is suspended at its current sample position (no reset/jump); elapsed/duration readouts freeze; the HUD meter and audio-panel meter read 0; waveform, Lissajous, reactive particles, ambient galaxy drift, year-travel animation, backdrop brightness/grayscale, VisualShift/Lissajous motion and HUD timers hold their current frame exactly as the bottom Stop does.
+- Bottom square `aria-label="Resume archive"` (icon switches to resume); Setting button text `Resume` in its existing style/uppercase presentation; HUD SIGNAL shows `STOPPED` for both controls (no audio-only `PAUSED` state on this route); `body.dataset.archiveAudio` is `stopped`; `data-archive-stopped` is present; `getAudioReadout().paused` is true while the archive is frozen.
+- Filter writes, filter controls and audio faders/ranges remain gated (`aria-disabled`/`disabled`). `#play-pause-btn` stays enabled and not `aria-disabled` so either control can resume. Navigation, cards, drawers and Wheel browsing remain usable while frozen.
+- Resume from either control restores the running labels, context running, elapsed continuing from the frozen position, meter and animations resuming.
+
+Boot/starting/failure keeps the existing audio lifecycle: Starting is disabled/`Starting`; a failed start requires explicit retry (`Retry`, launcher `Audio unavailable`); a freeze during startup keeps the loading context suspended, and audio finishing while frozen must not render until resume. The legacy `/archive-trial/` route retains its audio-only Pause/Resume (`togglePlayback`); the unification is scoped to `/archive-rebuild/`.
+
+When audio is paused (legacy route) or unavailable:
 
 - Graph geometry remains
 - Work Points remain
 - Lissajous particles may fade to zero
 - UI must not collapse
+- failures show `UNAVAILABLE` with `00:00 / 00:00`
 
 ---
 
@@ -423,7 +438,7 @@ Open state:
 
 Use the current real controls:
 
-- Play / Pause
+- Play / Pause — on `/archive-rebuild/` this Setting `#play-pause-btn` control is the unified archive freeze toggle described in §4.4 (the same operation as the bottom Stop square, showing `Pause` / `Resume`); on `/archive-trial/` it remains the legacy audio-only Pause/Resume
 - Master Gain
 - Relativistic Shift
 - Distortion / Entropy
@@ -549,9 +564,10 @@ Direction A keeps the Graph primary and adds only thin instrument layers:
 - Tag is multi-select OR; Year is single-select AND; `ALL YEARS` clears only Year. Non-matching works remain as very faint, inert ghost particles and are excluded from counts, the Wheel list and interaction. A real zero-result combination shows quiet recovery copy (`CLEAR TAG OR YEAR`) on the map, in the filter readout and in the Wheel.
 - Layout bounds: the filter tag readout wraps inside its HUD column/box (never clips or crosses the Year control) and the desktop selection readout sits directly above the measured filter height, so 3–12 tags and the empty warning never rise into it. The desktop selection readout yields while the audio or Detail drawer is open. The desktop Wheel action row (toggle / Prev / Next) stays below the corpus readout at short heights (top >= 96px). On portrait phones the filter/audio/Detail/filter panels and above-anchored observation derive their top edge from the measured HUD column bottom + 8px, so keyboard hints and wrapped tag readouts cannot grow into them.
 - Star-dust population is 1392 particles (420 field + 900 arm + 72 audio-reactive), finer than the earlier 540; Reduced Motion freezes it. Cyan remains the only accent hue; the Lissajous and audio-reactive particles keep responding to audio.
+- The Signal readout shows `STOPPED` while the unified archive freeze is active, regardless of whether the bottom Stop square or Setting Pause triggered it; `body.dataset.archiveAudio=stopped` mirrors that state and the bottom square (`Resume archive`) and Setting (`Resume`) labels stay synchronized. There is no audio-only `PAUSED` HUD state on `/archive-rebuild/`.
 - The HUD design tokens (palette, stroke, type scale, spacing, motion) are owned by `src/styles/archive/hud.css`; `lib/archiveHud.ts` holds pure readout calculations and `lib/hudBrowser.ts` only reflects them into the DOM.
 
-**Audio clock constraint:** the Signal readout's elapsed time and duration come from the real decoded Web Audio `AudioBuffer.duration` and the `AudioContext` sample clock driving the single source node (`getAudioReadout()` in `lib/audio/audioEngine.ts`). They are not synthetic values. Because playback uses Web Audio rather than an `<audio>` element, the clock reflects the context/buffer timeline rather than `<audio>.currentTime`; migrating to `<audio>` is not required. Elapsed time is integrated across Speed changes: each AudioContext interval contributes `dt × the playback rate in effect for that interval`, so changing Relativistic Shift (0–2) never retroactively rewrites elapsed time or resets it. The looping source wraps elapsed modulo the decoded duration; Speed 0 contributes no distance and freezes the readout at the current mid-track position. Paused/Stopped states freeze the context clock and the readout; failures show `UNAVAILABLE` with `00:00 / 00:00`.
+**Audio clock constraint:** the Signal readout's elapsed time and duration come from the real decoded Web Audio `AudioBuffer.duration` and the `AudioContext` sample clock driving the single source node (`getAudioReadout()` in `lib/audio/audioEngine.ts`). They are not synthetic values. Because playback uses Web Audio rather than an `<audio>` element, the clock reflects the context/buffer timeline rather than `<audio>.currentTime`; migrating to `<audio>` is not required. Elapsed time is integrated across Speed changes: each AudioContext interval contributes `dt × the playback rate in effect for that interval`, so changing Relativistic Shift (0–2) never retroactively rewrites elapsed time or resets it. The looping source wraps elapsed modulo the decoded duration; Speed 0 contributes no distance and freezes the readout at the current mid-track position. On `/archive-rebuild/`, stopping or pausing from either the bottom Stop square or Setting `#play-pause-btn` suspends the `AudioContext` at its current sample position, so elapsed/duration freeze there and `getAudioReadout().paused` is true while the archive is frozen; resuming continues from the same position. The legacy `/archive-trial/` audio-only Pause also suspends the context. Failures show `UNAVAILABLE` with `00:00 / 00:00`.
 
 **Known data residuals (not changed by the HUD pass):** 5/99 works store scheme-less URLs (`youtube.com/watch?...`, `linkco.re/...`, `*.vercel.app`) in the static data; on `/archive-rebuild/` they resolve relative to the serving origin, so the selection `link` readout reports that serving host and `OPEN WORK` points at a same-origin 404 until the data URLs are normalized upstream.
 
@@ -570,6 +586,7 @@ The adopted shape is the **half-arc at the middle of the right edge**: align the
 - Closed: show the plain `Wheel` label and fading arc ticks, without a label rule, filled button or ring. The expanded semicircular scroll area is inactive.
 - Open: show radial work labels without decorative strokes: no arc ticks, title prefixes, station rules or lines beside Close / step controls. Keep the transparent scroll and drag targets, the Graph axes and the visible keyboard focus indicator. Closing restores only the quiet arc ticks, not a line beside the label. The desktop idle Graph is centred. **The Wheel is a pure overlay (2026-12-21 latest owner rule): opening or closing it must not move, pan or zoom the Point Map / Graph, its Points, the axis intersection, coordinate plane, the Lissajous scope, the galaxy backdrop or any particle layer — translate stays 0 and scale stays 1 in both idle and open states, at every frame.** No camera push-in, zoom, parallax or shift is permitted. The Point Map / Graph horizontal centre (including the axis intersection) keeps its viewport-centre position in both open and closed states. Setting, Tag, Year, Stop, site identity, Contact and the reading overlays do not move with the Wheel. The Wheel's input surface and inertia are unchanged; the Graph stays sharp and undimmed. Reduced Motion rules still apply. The portrait Browse dock retains its own composition.
 - Selection emphasis nuance: a committed selection gives that one Point its `.is-selected` styling (`scale(1.12)` around its fixed centre, so only that glyph's box grows slightly); every map, ambient, axis, plane and Lissajous box stays identical. The action row stays below the corpus readout (top >= 96px) at short desktop heights.
+- Unified archive freeze (2026-12-22): the bottom-left Stop square and Setting Pause share one full-archive freeze (§4.4). While frozen, Wheel browse/step/close, cards, drawers and Point navigation remain usable; only the audio/ambient clock, visual animation, backdrop and faders are held. Stop/Setting labels and HUD `STOPPED` stay synchronized whichever control toggled the freeze.
 - Only the work at the current central selection station receives pointer hover emphasis. Hovering a neighbouring title or its button must not enlarge it, change selection or open details. When another work moves to the centre, hover eligibility follows it. This is a visual rule: it does not disable existing click, tap or keyboard activation of neighbouring works.
 - Labels follow the radius, perpendicular to the circumference, not tangent; flip orientation on the opposite side only as needed for readable text. The radial fan and its per-station rotation are deliberate; do not replace them with a single vertical column. Focus and nearby entries read first. Keep decorative ticks out of the hit area.
 
@@ -642,7 +659,7 @@ Avoid:
 
 ## 12.1 Spacing / keyline discipline — CONFIRMED
 
-**Text controls and overlays on `/archive-rebuild/`.** A label stands on its own: do not prefix or suffix Setting, Wheel, Enter, Contact, playback, navigation or work links with decorative lines. Apply the same rule to Tag / Year and each choice. Setting, Filter, Point preview and Detail have no enclosing border or hard-edged panel fill; group related content with type and spacing. A subtle backing for readability should fade to transparent before its edges. Represent state clearly (e.g. selected filter vs. keyboard focus vs. playing/paused). Keep accessible names, hit targets, touch activation without hover, visible keyboard focus and reduced-motion support. Only the central work label gets pointer hover emphasis (§10.2). Keep lines that convey data or make a control usable: slider tracks and thumbs, meter, waveform, Graph axes and Point crosses. Thumbnails remain images, not buttons restyled as words.
+**Text controls and overlays on `/archive-rebuild/`.** A label stands on its own: do not prefix or suffix Setting, Wheel, Enter, Contact, playback, navigation or work links with decorative lines. Apply the same rule to Tag / Year and each choice. Setting, Filter, Point preview and Detail have no enclosing border or hard-edged panel fill; group related content with type and spacing. A subtle backing for readability should fade to transparent before its edges. Represent state clearly (e.g. selected filter vs. keyboard focus vs. playing/frozen). Keep accessible names, hit targets, touch activation without hover, visible keyboard focus and reduced-motion support. Only the central work label gets pointer hover emphasis (§10.2). Keep lines that convey data or make a control usable: slider tracks and thumbs, meter, waveform, Graph axes and Point crosses. Thumbnails remain images, not buttons restyled as words.
 
 All visual mocks and future implementation candidates must use a shared spacing/keyline system.
 
@@ -745,7 +762,7 @@ Unless this specification explicitly changes them, preserve:
 
 ## 15.1 Product decisions deliberately left open
 
-- Audio failure and final Pause / Mute behaviour (Q01/Q02); no silent policy substitution.
+- Audio failure handling and final Mute behaviour (Q01/Q02); the `/archive-rebuild/` Stop/Pause unification is settled in §4.4 while legacy `/archive-trial/` keeps audio-only pause. No silent policy substitution.
 - Relativistic Shift mapping and tuning (Q03–Q05); Three.js adoption is still a measured comparison, not a requirement for controls, cards, or text.
 - Whether Map hover drives a transient Wheel highlight or no Wheel change, and which work, if any, is formally selected at initial entry (Q06/Q07). Hover never changes persistent selection.
 - Contact action, narrow-screen card layout, and missing-thumbnail presentation (Q08/Q10/Q11). Q09 is settled: do not add work metadata merely to support this redesign; do not fabricate credits or precision dates.

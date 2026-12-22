@@ -189,6 +189,8 @@ export function createSceneVisuals(
   function freezeVisuals(stopped: boolean) {
     ambientField?.freeze(stopped);
     freezeVisualShift(stopped);
+    // Both archive freeze controls hold the same zeroed meter and frozen scopes.
+    if (stopped) renderMeter(0);
   }
 
   function bindLifecycle() {

@@ -29,6 +29,7 @@ let state: AudioState | null = null;
 let startup: Promise<void> | null = null;
 let startingContext: AudioContext | null = null;
 let sceneStopped = false;
+let sceneTransition: Promise<void> | null = null;
 let sourceStartedAt: number | null = null;
 // Integrated playback position (track seconds) across Speed changes. The
 // AudioContext clock drives the source; each interval contributes
@@ -39,12 +40,33 @@ let integratedSpeed = 1;
 
 // The scene hold is independent of the listener's audio-only Pause setting.
 // Suspend the context itself (not gain or the source) to hold its sample clock.
-export async function setAudioSceneStopped(stopped: boolean) {
+// One transition loop owns the context: rapid Stop/Resume clicks coalesce to
+// the latest requested scene state instead of racing suspend()/resume().
+export function setAudioSceneStopped(stopped: boolean) {
   sceneStopped = stopped;
-  const context = state?.context ?? startingContext;
-  if (!context) return;
-  if (stopped) await context.suspend();
-  else if (!state || state.isPlaying) await context.resume();
+  if (!sceneTransition) {
+    sceneTransition = (async () => {
+      // Yield once so sceneTransition is assigned before a synchronous,
+      // already-satisfied request can finish and clear it.
+      await Promise.resolve();
+      try {
+        for (;;) {
+          const target = sceneStopped;
+          const context = state?.context ?? startingContext;
+          if (!context || context.state === 'closed') break;
+          if (target) {
+            if (context.state !== 'suspended') await context.suspend();
+          } else if (!state || state.isPlaying) {
+            if (context.state !== 'running') await context.resume();
+          }
+          if (sceneStopped === target) break;
+        }
+      } finally {
+        sceneTransition = null;
+      }
+    })();
+  }
+  return sceneTransition;
 }
 // Faders remain usable while the track loads or waits for an explicit retry.
 const requested = { volume: 0.5, speed: 1, distortion: 0, delay: 0, reverb: 0 };
@@ -245,6 +267,8 @@ async function initializeAudio() {
     playbackPosition = 0;
     integratedSpeed = requested.speed;
     lastClockTime = sourceStartedAt;
+    // A retry that started while the archive is frozen must not leak audio.
+    if (sceneStopped) await context.suspend();
   } catch (error) {
     sourceStartedAt = null;
     playbackPosition = 0;
@@ -360,7 +384,7 @@ export function getAudioReadout() {
   return {
     available: Boolean(state),
     playing,
-    paused: Boolean(state && !state.isPlaying),
+    paused: Boolean(state && !playing),
     muted: requested.volume === 0,
     volume: requested.volume,
     speed,

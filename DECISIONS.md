@@ -340,3 +340,32 @@ Aを最終実装として安定版 `fix/dsh-requirements-20261221` に統合す�
 ### Rollback
 
 `46slv/th-portfolio-hud-20261221` の `a7ae9d4` を参照し、B関連ファイルを復元する（履歴として保持）。
+
+## 2026-12-22: `/archive-rebuild/` の再生停止/Pause を単一の全画面アーカイブフリーズへ統一する
+
+### Background
+
+同じ「再生停止」の意味を持つ2つの操作が別挙動になっていた。左下の四角い `[data-archive-stop]` は音声・アンビエント・年移動・背景・HUD メーターを止めるフリーズだったが、Setting 内の `#play-pause-btn` は `togglePlayback` による音声だけの Pause で、`PAUSED` という別状態を作り、視覚・時間は動き続け、左下の Stop とも同期しなかった。オーナー指摘（2026-12-22）: 「この再生停止、両方同じ意味なのに2つで挙動違うから直して。下の、フリーズするほうが正解だから、それをSettingにもいれて」。
+
+### Decision
+
+- `/archive-rebuild/`（`archive` フラグ有効）では、左下 `[data-archive-stop]` と Setting `#play-pause-btn` の両方が `src/lib/archiveClock.ts` の同じ `toggleArchiveFreeze()` → `archiveClock.setStopped()` 経路を呼ぶ。フリーズ本体は従来の左下 Stop の実装を単一の参照実装とし、Setting 用の第二実装を持たない。
+- フリーズ中は `AudioContext` を現在サンプル位置で suspend（リセット/ジャンプなし）、経過時間・波形・Lissajous・アンビエント銀河・年移動・背景の明度/グレースケール・VisualShift・HUD/音声メーターを停止する。フィルター書き込みとフェーダー/レンジはゲートし、ナビゲーション/カード/描画パネル/Wheel は操作可能のまま。
+- 状態表示は一箇所に同期する: 稼働時は左下 `Stop archive` / Setting `Pause` / HUD `LIVE`（または `MUTED`）/ `body.dataset.archiveAudio=playing`。フリーズ時は左下 `Resume archive`（アイコンも resume）/ Setting `Resume` / HUD `STOPPED`（両操作で同じ。このルートに音声だけの `PAUSED` 状態は作らない）/ `body.dataset.archiveAudio=stopped` / `data-archive-stopped` 付与 / `getAudioReadout().paused === true`。`#play-pause-btn` はフリーズ中も `disabled`・`aria-disabled` にせず再開操作を維持する。
+- 再開はどちらの操作からでも同じ状態に戻り、経過時間はフリーズ位置から継続する。高速クリックや左右操作の交互入力は `setAudioSceneStopped()` の単一トランジションループで最終要求状態へ収束させ、`suspend()/resume()` を競合させない。起動中/失敗時の `Starting`（disabled）/`Retry`（Audio unavailable）は維持し、フリーズ中に完了した音声初期化は suspend のままにする。
+- スコープは `/archive-rebuild/` のみ。legacy `/archive-trial/` は従来どおり `togglePlayback` による音声だけの Pause/Resume を維持する。
+
+### Reason
+
+同じ意味の操作が別状態・別表示・別時計を持つと、片方だけでは音声と視覚がずれ、どちらが正しい停止状態か利用者に判別できない。オーナーは左下のフリーズ挙動を正解と明示したため、経路・状態・ラベルを単一化する。
+
+### Impact
+
+- 変更: `src/lib/archiveClock.ts`、`src/components/audio/audioHudBrowser.ts`、`src/components/works/map/bootWorksMap.ts`、`src/components/effects/sceneVisuals.ts`、`src/lib/audio/audioEngine.ts`、`src/styles/archive-rebuild.css`（`play-pause-btn` の freeze 時 aria-disabled 対象から除外）。
+- 回帰: `tests/archive-freeze-unify.browser.cjs`（新規: 両操作パリティ、相互再開、連打/交互、レガシー経路）、`tests/ambient-motion.browser.cjs`、`tests/archive-interactions.browser.cjs`、`tests/archive-scope-dots.browser.cjs`、`tests/archive-legibility.browser.cjs`、`tests/wheel-point.browser.cjs`、`tests/hud-final.browser.cjs` の旧・乖離前提アサーションを統一契約へ更新。`tests/archive-clock.test.mjs` と `tests/audio-startup.test.mjs` に単体回帰を追加。
+- 仕様: `docs/spec/TH_PORTFOLIO_GRAPH_CENTERED_UI_SPEC.md` §4.4 / §6.2 / §9（音声時計段落を含む）/ §10 / §15.1、`docs/agent/EDITING-JA.md`、`.local/REPORT.md` を更新。
+- 非変更: 左下アイコン形状、Setting ボタンの見た目、Wheel・ナビゲーション・カード操作、`/archive-trial/`、`main`、配信/Tailscale 設定。
+
+### Rollback
+
+`archiveHudBrowser` の archive 分岐を旧 `togglePlayback` 経路へ戻し、`bootWorksMap` の freeze 通知で `#play-pause-btn` を再び `aria-disabled` 対象に含め、`archiveClock.ts` の共有トグルを左下 Stop 専用に戻す。関連テストと仕様/Decision を旧「Stop = 全停止 / Pause = 音声のみ」へ戻す（ただしオーナー指示は統一を正とする）。

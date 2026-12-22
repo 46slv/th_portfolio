@@ -43,9 +43,12 @@ function instrument() {
       for (let i = 0; i < data.length; i += 4) value = Math.imul(value,31) + data[i+3] | 0;
       return value;
     };
+    const point = document.querySelector('[data-point-float]');
     return {
       stopped: document.body.hasAttribute('data-archive-stopped'), filter: getComputedStyle(scene).filter,
-      position: getComputedStyle(document.querySelector('[data-point-float]')).transform,
+      position: getComputedStyle(point).transform,
+      pointId: point.closest('[data-work]')?.dataset.workId ?? null,
+      pointAnim: point.getAnimations().map(a => [a.playState, a.currentTime, a.startTime]),
       year: effect('#trial-ambient'), map: hash('#map-lissajous'), wave: hash('#waveform-scope'),
       dust: hash('#archive-galaxy'), clock: probe.contexts[0]?.currentTime ?? null,
       audio: probe.contexts[0]?.state ?? null, reads: probe.reads, batches: probe.batches.length,
@@ -84,10 +87,17 @@ function instrument() {
       if (variant === 'delayed') {
         await ready('starting');
         await stop.click();
+        await ready('stopped');
         unblock();
-        await ready('playing');
+        // Audio finishes loading while the archive is frozen: its context must
+        // stay suspended and the Setting control must show Resume (not Pause).
+        await page.waitForFunction(() => {
+          const button = document.querySelector('#play-pause-btn');
+          return button && !button.disabled && button.textContent.trim() === 'Resume';
+        }, null, { timeout: 15000 });
         assert.equal((await sample()).audio,'suspended','startup cannot leak audio after Stop');
         await stop.click();
+        await ready('playing');
       }
       await ready(variant === 'failure' ? 'retry' : 'playing');
       await page.waitForTimeout(250);
@@ -106,17 +116,32 @@ function instrument() {
         await page.waitForFunction(()=>window.galaxyProbe.batches.at(-1)?.reactive>0);
         await stop.click();
         await page.waitForFunction(()=>window.galaxyProbe.contexts[0].state==='suspended');
+        await page.waitForFunction(()=>document.querySelector('[data-point-float]')
+          .getAnimations().every(a=>a.playState==='paused' && !a.pending && a.startTime===null));
         const instrument = await sample();
         await page.waitForTimeout(250);
         assert.deepEqual(await sample(),instrument,'open instrument, meter/Point, waveform, galaxy, and context clock stay held');
         assert(await page.locator('#trial-audio').isVisible());
         await stop.click();
         await page.waitForFunction(()=>window.galaxyProbe.contexts[0].state==='running');
-        await page.locator('#play-pause-btn').click();
-        await ready('paused');
-        await stop.click(); await stop.click();
-        assert.equal((await sample()).audio,'suspended','scene Resume preserves Settings audio-only Pause');
-        await page.locator('#play-pause-btn').click(); await ready('playing');
+        const setting = page.locator('#play-pause-btn');
+        // Setting Pause is the same full-archive freeze as the bottom Stop.
+        await setting.click();
+        await ready('stopped');
+        await page.waitForFunction(()=>window.galaxyProbe.contexts[0].state==='suspended');
+        assert.equal(await stop.getAttribute('aria-label'),'Resume archive');
+        assert.equal(await setting.textContent().then(text=>text.trim()),'Resume');
+        await page.waitForFunction(()=>document.querySelector('[data-hud-audio-state]').textContent==='STOPPED');
+        const settingHeld = await sample();
+        await page.waitForTimeout(250);
+        assert.deepEqual(await sample(),settingHeld,'Setting Pause holds drawn frames, timelines, analyser reads and context time');
+        // The bottom Stop square resumes the same frozen archive.
+        await stop.click();
+        await ready('playing');
+        await page.waitForFunction(()=>window.galaxyProbe.contexts[0].state==='running');
+        assert.equal(await stop.getAttribute('aria-label'),'Stop archive');
+        assert.equal(await setting.textContent().then(text=>text.trim()),'Pause');
+        await page.waitForFunction(()=>document.querySelector('[data-hud-audio-state]').textContent==='LIVE');
         await page.keyboard.press('Escape');
         await page.locator('#trial-audio').waitFor({state:'hidden'});
       }

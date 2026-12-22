@@ -144,10 +144,15 @@ async function main() {
         const activate = locator => touch ? locator.tap() : locator.click();
         await activate(page.locator('[data-trial-panel="audio"]'));
         await activate(page.locator('#play-pause-btn'));
-        await page.waitForFunction(() => document.body.dataset.archiveAudio === 'paused');
-        assert.equal(await page.evaluate(() => window.scopeDraws.length), 0, 'pause clears the canvas');
+        await page.waitForFunction(() => document.body.dataset.archiveAudio === 'stopped');
+        const frozenDraws = await page.evaluate(() => ({ draws: window.scopeDraws.length, clears: window.scopeClears }));
+        assert.equal(frozenDraws.draws, 1024, 'freeze keeps the last full stereo frame instead of clearing it');
+        await page.waitForTimeout(180);
+        assert.deepEqual(await page.evaluate(() => ({ draws: window.scopeDraws.length, clears: window.scopeClears })), frozenDraws,
+          'Setting freeze stops the canvas cadence and holds the frame');
         await activate(page.locator('#play-pause-btn'));
-        await page.waitForFunction(() => window.scopeDraws.length === 1024);
+        await page.waitForFunction(() => document.body.dataset.archiveAudio === 'playing');
+        await page.waitForFunction(previous => window.scopeClears > previous && window.scopeDraws.length === 1024, frozenDraws.clears);
         assert.deepEqual(errors, []);
         console.log(`PASS built archive stereo dots ${width}x${height} DPR ${dpr}: ${live.colored} core pixels, alpha ${live.maxAlpha}; silent/pause/hidden/hits`);
       } finally { await ctx.close(); }

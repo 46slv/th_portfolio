@@ -197,7 +197,7 @@ async function launchers(page, touch) {
   if(await status.getAttribute('data-archive-audio')==='playing') {
     const play=drawer.locator('#play-pause-btn');
     await click(play);
-    await page.waitForFunction(()=>document.body.dataset.archiveAudio==='paused');
+    await page.waitForFunction(()=>document.body.dataset.archiveAudio==='stopped');
     await click(play);
     await page.waitForFunction(()=>document.body.dataset.archiveAudio==='playing');
   } else {

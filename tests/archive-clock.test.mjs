@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { build } from 'esbuild';
 const { outputFiles } = await build({entryPoints:['src/lib/archiveClock.ts'], bundle:true, platform:'neutral', format:'esm', write:false});
-const { archiveClock, bindArchiveStop } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
+const { archiveClock, bindArchiveStop, setArchiveStopped, toggleArchiveFreeze } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 
 test('Stop holds ambient time and backdrop effects without blocking archive navigation', () => {
   const saved = [globalThis.performance, globalThis.document, globalThis.getComputedStyle];
@@ -57,6 +57,20 @@ test('Stop holds ambient time and backdrop effects without blocking archive navi
     assert.equal(attributes.has('data-archive-stopped'), false);
     assert.equal(label, 'Stop archive');
     assert.deepEqual(transitions, [true, false]);
+    // The shared toggle stays idempotent under rapid double activation.
+    wall += 10;
+    assert.equal(toggleArchiveFreeze(), true);
+    assert.equal(toggleArchiveFreeze(), false);
+    assert.equal(setArchiveStopped(false), false, 'redundant unfreeze is a no-op');
+    assert.equal(archiveClock.stopped, false);
+    assert.equal(attributes.has('data-archive-stopped'), false);
+    assert.equal(label, 'Stop archive');
+    assert.deepEqual(transitions, [true, false, true, false]);
+    // Inert content still guards the shared toggle (entrance not yet entered).
+    content.inert = true;
+    assert.equal(toggleArchiveFreeze(), false);
+    assert.equal(archiveClock.stopped, false);
+    content.inert = false;
   } finally {
     archiveClock.setStopped(false);
     [globalThis.performance, globalThis.document, globalThis.getComputedStyle] = saved;

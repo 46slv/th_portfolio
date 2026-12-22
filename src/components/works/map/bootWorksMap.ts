@@ -15,8 +15,10 @@ export function bootWorksMap() {
   const audio = createAudioHud(archive, isStopped, visuals);
 
   clock?.subscribe(stopped => {
-    // The reading UI stays live; only filter writes and audio settings remain gated.
-    document.querySelectorAll('[data-filter-tag], [data-filter-year], #play-pause-btn').forEach(control => {
+    // The reading UI stays live; only filter writes, faders and the Setting
+    // freeze toggle's own stop state are gated. The Setting Pause/Resume
+    // control itself stays operable while frozen so it can resume.
+    document.querySelectorAll('[data-filter-tag], [data-filter-year]').forEach(control => {
       if (stopped) control.setAttribute('aria-disabled', 'true');
       else control.removeAttribute('aria-disabled');
     });

@@ -316,6 +316,46 @@ test('scene Stop holds an unfinished boot and does not override audio-only Pause
   assert.equal(ui.requests.length, 1);
 });
 
+test('scene Stop reads as paused and rapid toggles settle on the final state', async () => {
+  const ui = createAudioUI({ responses: [ok()] });
+  await ui.engine.startAudio();
+  const [context] = ui.contexts;
+  assert.equal(ui.engine.getAudioReadout().paused, false);
+  await ui.engine.setAudioSceneStopped(true);
+  assert.equal(context.state, 'suspended');
+  const stopped = ui.engine.getAudioReadout();
+  assert.equal(stopped.playing, false);
+  assert.equal(stopped.paused, true, 'a frozen archive must not report not-paused');
+  const transitions = [
+    ui.engine.setAudioSceneStopped(true),
+    ui.engine.setAudioSceneStopped(false),
+    ui.engine.setAudioSceneStopped(true),
+    ui.engine.setAudioSceneStopped(false),
+  ];
+  await Promise.all(transitions);
+  assert.equal(context.state, 'running', 'latest requested scene state wins after rapid toggles');
+  assert.equal(ui.engine.isAudioPlaying(), true);
+  assert.equal(ui.engine.getAudioReadout().paused, false);
+  await ui.engine.setAudioSceneStopped(false);
+  await ui.engine.setAudioSceneStopped(true);
+  assert.equal(context.state, 'suspended');
+  assert.equal(ui.engine.isAudioPlaying(), false);
+  assert.equal(ui.engine.getAudioReadout().paused, true);
+});
+
+test('starting audio while the scene is already held ends suspended and resumes on release', async () => {
+  const ui = createAudioUI({ responses: [ok()] });
+  await ui.engine.setAudioSceneStopped(true);
+  await ui.engine.startAudio();
+  const [context] = ui.contexts;
+  assert.equal(context.state, 'suspended', 'a new source never renders while the archive is frozen');
+  assert.equal(ui.engine.isAudioPlaying(), false);
+  assert.equal(ui.engine.getAudioReadout().paused, true);
+  await ui.engine.setAudioSceneStopped(false);
+  assert.equal(context.state, 'running');
+  assert.equal(ui.engine.isAudioPlaying(), true);
+});
+
 test('elapsed integrates playback position across Speed changes and freezes at speed 0 without resetting', async () => {
   const ui = createAudioUI({ responses: [ok()] });
   await ui.engine.startAudio();

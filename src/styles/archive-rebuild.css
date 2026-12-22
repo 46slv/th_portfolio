@@ -12,7 +12,7 @@ body.archive-rebuild #archive-scene { position:fixed; inset:0; }
 body.archive-rebuild[data-archive-stopped] #archive-scene { filter:grayscale(1); }
 body.archive-rebuild[data-archive-stopped] [data-point-float] { animation-play-state:paused !important; }
 body.archive-rebuild[data-archive-stopped] #map-lissajous { transition:none; }
-body.archive-rebuild[data-archive-stopped] :is([data-filter-tag], [data-filter-year], #play-pause-btn)[aria-disabled="true"] {
+body.archive-rebuild[data-archive-stopped] :is([data-filter-tag], [data-filter-year])[aria-disabled="true"] {
   opacity:.65; cursor:default;
 }
 body.archive-rebuild astro-dev-toolbar,

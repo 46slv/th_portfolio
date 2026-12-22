@@ -86,7 +86,7 @@ const dist = path.resolve('dist');
         if(playing==='playing') {
           assert.equal(await page.locator('[data-preview-audio-status]').textContent(),'');
           await page.locator('#play-pause-btn').click();
-          await page.waitForFunction(()=>document.body.dataset.archiveAudio==='paused');
+          await page.waitForFunction(()=>document.body.dataset.archiveAudio==='stopped');
         }
         await page.keyboard.press('Escape');
         await page.locator('[data-wheel-toggle]').click();

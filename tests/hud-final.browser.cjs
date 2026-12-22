@@ -232,16 +232,19 @@ async function suiteBootAndReadouts(browser, origin) {
     await toggle.click();
     await page.waitForFunction(() => document.querySelector('#hud-mode').dataset.mode === 'EXPLORE');
 
-    // Audio states: PAUSED, MUTED, STOPPED with frozen clock, then LIVE again.
+    // Audio states: unified STOPPED (Setting or bottom), MUTED, STOPPED with frozen clock, then LIVE again.
     await activate(page, '[data-trial-panel="audio"]', false);
     const audioPanel = page.locator('#trial-audio');
     await audioPanel.waitFor({ state: 'visible' });
     await page.locator('#play-pause-btn').click();
-    await page.waitForFunction(() => document.body.dataset.archiveAudio === 'paused');
-    await page.waitForFunction(() => document.querySelector('[data-hud-audio-state]').textContent === 'PAUSED');
+    await page.waitForFunction(() => document.body.dataset.archiveAudio === 'stopped');
+    await page.waitForFunction(() => document.querySelector('[data-hud-audio-state]').textContent === 'STOPPED');
+    assert.equal(await page.locator('[data-archive-stop]').getAttribute('aria-label'), 'Resume archive');
+    assert.equal(await page.locator('#play-pause-btn').textContent().then(text => text.trim()), 'Resume');
     await page.locator('#play-pause-btn').click();
     await page.waitForFunction(() => document.body.dataset.archiveAudio === 'playing');
     await page.waitForFunction(() => document.querySelector('[data-hud-audio-state]').textContent === 'LIVE');
+    assert.equal(await page.locator('#play-pause-btn').textContent().then(text => text.trim()), 'Pause');
     await page.locator('#vol-fader').focus();
     await page.keyboard.press('Home');
     await page.waitForFunction(() => document.querySelector('[data-hud-audio-state]').textContent === 'MUTED');
