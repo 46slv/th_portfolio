@@ -158,8 +158,9 @@ body.archive-rebuild.trial-has-drawer #trial-ambient { filter:brightness(.65); }
   body.archive-rebuild { --archive-graph-fit:87dvh; }
   body.archive-rebuild .contact-bar { top:auto; bottom:8px; }
 }
-/* Short landscape phones: keep Detail between the top and bottom HUD/dock
-   lanes without covering the Wheel lane, scrolling internally with a hidden bar. */
+/* Short landscape phones: keep Detail and the audio drawer between the top
+   HUD lane and the bottom HUD/filter/footer lane without covering the Wheel
+   lane, scrolling internally with a hidden bar. */
 @media (orientation:landscape) and (max-height:480px) {
   body.archive-rebuild #trial-detail {
     top:78px; transform:none;
@@ -169,6 +170,13 @@ body.archive-rebuild.trial-has-drawer #trial-ambient { filter:brightness(.65); }
     padding:12px 16px;
   }
   body.archive-rebuild #trial-detail-thumbnail { margin:6px 0; }
+  /* 44px coarse fader rows lengthen the audio panel; cap it above the bottom
+     #hud-filter readout (and the footer below it) so its controls never collide
+     with HUD glyphs, keeping the 44px targets and hidden-bar internal scroll. */
+  body.archive-rebuild #trial-audio {
+    top:78px;
+    max-height:calc(100dvh - 78px - 58px - var(--hud-filter-height, 24px) - 8px);
+  }
 }
 @media (prefers-reduced-motion:reduce) {
   body.archive-rebuild #map-lissajous { transition:none!important; }

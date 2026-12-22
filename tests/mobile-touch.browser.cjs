@@ -776,6 +776,104 @@ async function suiteLayoutsTargets(browser, viewport) {
     assert.ok(audio.scrollWidth <= audio.clientWidth, `${width}x${height}: audio drawer no horizontal overflow`);
     assert.ok(!['auto', 'scroll'].includes(audio.overflowX), `${width}x${height}: audio drawer overflowX ${audio.overflowX}`);
     assert.equal(audio.scrollbarWidth, 'none', `${width}x${height}: audio drawer hides native scrollbar`);
+
+    if (width > height && height <= 480) {
+      // S-2 regression: actual audio controls/labels/faders (clipped to the
+      // panel) must not intersect the bottom HUD filter/footer/contact glyphs,
+      // and the 44px faders stay reachable through the hidden-bar scroll.
+      const contrast = await page.evaluate(() => {
+        const panel = document.querySelector('#trial-audio');
+        const pr = panel.getBoundingClientRect();
+        const rangeRect = el => {
+          const range = document.createRange(); range.selectNodeContents(el);
+          const rects = [...range.getClientRects()].filter(r => r.width > 0.5 && r.height > 0.5);
+          if (!rects.length) return null;
+          return { l: Math.min(...rects.map(r => r.left)), t: Math.min(...rects.map(r => r.top)), r: Math.max(...rects.map(r => r.right)), b: Math.max(...rects.map(r => r.bottom)) };
+        };
+        const hud = {};
+        for (const [name, sel] of Object.entries({ corpus: '#hud-corpus', mode: '#hud-mode', filter: '#hud-filter', signal: '#hud-signal', selection: '#hud-selection', footer: '#site-shell > footer', contact: '.contact-bar' })) {
+          const el = document.querySelector(sel);
+          if (!el) continue;
+          const s = getComputedStyle(el);
+          if (s.display === 'none' || s.visibility === 'hidden' || el.closest('[hidden]') || el.closest('[inert]')) continue;
+          const r = rangeRect(el);
+          if (r) hud[name] = r;
+        }
+        const ov = (a, b) => a.l < b.r - 0.5 && a.r > b.l + 0.5 && a.t < b.b - 0.5 && a.b > b.t + 0.5;
+        const hits = [];
+        for (const el of panel.querySelectorAll('*')) {
+          const s = getComputedStyle(el);
+          if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0) continue;
+          if (!el.matches('input,button,label,output,h2,p,span')) continue;
+          let rect = null;
+          if (el.matches('input,button')) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) rect = { l: r.left, t: r.top, r: r.right, b: r.bottom };
+          } else rect = rangeRect(el);
+          if (!rect) continue;
+          const clipped = { l: Math.max(rect.l, pr.left), r: Math.min(rect.r, pr.right), t: Math.max(rect.t, pr.top), b: Math.min(rect.b, pr.bottom) };
+          if (clipped.r - clipped.l <= 0.5 || clipped.b - clipped.t <= 0.5) continue;
+          for (const [name, hr] of Object.entries(hud)) {
+            if (ov(clipped, hr)) hits.push({ el: el.tagName + (el.id ? '#' + el.id : '') + '.' + String(el.className).split(' ')[0], text: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40), hud: name, rect: clipped, hudRect: hr });
+          }
+        }
+        const panelBox = { l: pr.left, t: pr.top, r: pr.right, b: pr.bottom };
+        const panelHits = [];
+        for (const [name, hr] of Object.entries(hud)) if (ov(panelBox, hr)) panelHits.push(name);
+        return { hits, panelHits, panel: panelBox, hud };
+      });
+      assert.deepEqual(contrast.hits, [], `${width}x${height}: audio drawer controls/labels do not intersect HUD/footer glyphs (${JSON.stringify(contrast.hits)})`);
+      for (const name of ['filter', 'selection', 'footer', 'contact']) {
+        assert.ok(!contrast.panelHits.includes(name), `${width}x${height}: audio drawer lane clear of ${name} (${JSON.stringify(contrast.panel)} vs ${JSON.stringify(contrast.hud[name])})`);
+      }
+      const reach = await page.evaluate(async () => {
+        const panel = document.querySelector('#trial-audio');
+        panel.scrollTop = 0;
+        const items = [];
+        for (const el of panel.querySelectorAll('input[type="range"], .control-label, #play-pause-btn, .trial-audio-close')) {
+          el.scrollIntoView({ block: 'center', inline: 'nearest' });
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const pr = panel.getBoundingClientRect(); const r = el.getBoundingClientRect();
+          const visH = Math.min(r.bottom, pr.bottom) - Math.max(r.top, pr.top);
+          const visW = Math.min(r.right, pr.right) - Math.max(r.left, pr.left);
+          items.push({ id: el.id || String(el.className).split(' ')[0], tag: el.tagName, interactive: el.matches('input,button'),
+            width: r.width, height: r.height,
+            visible: visH >= Math.min(r.height, 30) - 0.5 && visW >= Math.min(r.width, 20) - 0.5 });
+        }
+        const result = { items, scrollHeight: panel.scrollHeight, clientHeight: panel.clientHeight };
+        panel.scrollTop = 0;
+        return result;
+      });
+      assert.ok(reach.scrollHeight > reach.clientHeight + 1, `${width}x${height}: short-landscape audio drawer scrolls internally (${reach.scrollHeight}/${reach.clientHeight})`);
+      const unreachable = reach.items.filter(item => !item.visible);
+      assert.deepEqual(unreachable, [], `${width}x${height}: all audio faders/labels reachable by internal scroll (${JSON.stringify(unreachable)})`);
+      for (const item of reach.items.filter(item => item.interactive)) {
+        assert.ok(item.width >= 44 && item.height >= 44, `${width}x${height}: scrolled audio target ${item.tag}.${item.id} ${item.width.toFixed(1)}x${item.height.toFixed(1)} >= 44`);
+      }
+      // Play/Pause (the unified archive freeze) stays operative in the clipped drawer.
+      await page.waitForFunction(() => {
+        const button = document.querySelector('#play-pause-btn');
+        return button && !button.disabled && ['Play', 'Pause', 'Resume'].includes(button.querySelector('.line-action__word')?.textContent.trim());
+      }, null, { timeout: 15000 });
+      const playLabel = () => page.locator('#play-pause-btn .line-action__word').textContent().then(text => text.trim());
+      let current = await playLabel();
+      if (current === 'Play') {
+        await page.locator('#play-pause-btn').tap();
+        await page.waitForFunction(() => document.querySelector('#play-pause-btn .line-action__word')?.textContent.trim() === 'Pause', null, { timeout: 15000 });
+        current = 'Pause';
+      }
+      if (current === 'Pause') {
+        await page.locator('#play-pause-btn').tap();
+        await page.waitForFunction(() => document.querySelector('#play-pause-btn .line-action__word')?.textContent.trim() === 'Resume', null, { timeout: 5000 });
+        assert.equal(await page.locator('#play-pause-btn').isEnabled(), true, `${width}x${height}: Play/Pause stays usable after freeze toggle`);
+        await page.locator('#play-pause-btn').tap();
+        await page.waitForFunction(() => document.querySelector('#play-pause-btn .line-action__word')?.textContent.trim() === 'Pause', null, { timeout: 5000 });
+      } else {
+        assert.equal(current, 'Resume', `${width}x${height}: audio drawer starts from Play/Pause/Resume`);
+        await page.locator('#play-pause-btn').tap();
+        await page.waitForFunction(() => document.querySelector('#play-pause-btn .line-action__word')?.textContent.trim() === 'Pause', null, { timeout: 5000 });
+      }
+    }
     await page.locator('#trial-audio .trial-audio-close').tap();
     await page.locator('#trial-audio').waitFor({ state: 'hidden' });
 
@@ -1025,6 +1123,136 @@ async function suiteWheelTouchInterplay(browser, { width, height }) {
   }
 }
 
+// S-1 regression: every unobstructed live Point on a portrait phone must keep
+// its own observation card >=8px clear of the Point anchor, stay hittable, and
+// open Detail on a second tap at the same Point (320x570 incl. the review4
+// U-ena Character Song case at y~361.8, plus 360x800 and 390x844).
+async function suitePortraitCoverage(browser, viewport) {
+  const { width, height } = viewport;
+  const run = await boot(browser, { width, height, touch: true, motion: 'reduce' });
+  const { page, errors, consoleErrors } = run;
+  try {
+    const points = await page.evaluate(() => {
+      const out = [];
+      [...document.querySelectorAll('#map-target [data-work]')].forEach((work, order) => {
+        if (work.classList.contains('is-inactive') || work.classList.contains('is-hidden') ||
+            work.closest('[inert]') || work.getAttribute('aria-hidden') === 'true') return;
+        const anchor = work.querySelector('[data-point-float]');
+        if (!anchor || anchor.tabIndex === -1) return;
+        const r = anchor.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return;
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        if (x < 8 || y < 8 || x > innerWidth - 8 || y > innerHeight - 8) return;
+        const hit = document.elementFromPoint(x, y);
+        if (!(hit === anchor || anchor.contains(hit))) return; // skip Points already blocked by chrome/overlays
+        out.push({ id: work.dataset.workId, title: work.dataset.tooltipTitle || '', x, y, order,
+          rect: { l: r.left, t: r.top, r: r.right, b: r.bottom } });
+      });
+      return out;
+    });
+    assert.ok(points.length >= 60, `${width}x${height}: unobstructed live Points sampled (${points.length})`);
+    for (const p of points) {
+      await page.touchscreen.tap(p.x, p.y);
+      await page.waitForFunction(() => !document.querySelector('#point-preview').hidden, null, { timeout: 1500 });
+      await page.waitForTimeout(40);
+      const observed = await page.evaluate(([x, y]) => {
+        const card = document.querySelector('#point-preview');
+        const r = card.getBoundingClientRect();
+        const hit = document.elementFromPoint(x, y);
+        return {
+          rect: { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height },
+          title: document.querySelector('#point-preview-title')?.textContent ?? '',
+          classes: card.className,
+          hittable: Boolean(hit && hit.closest('[data-point-float]')) && !Boolean(hit.closest('#point-preview')),
+          hit: hit?.id || hit?.tagName || null,
+          scrollHeight: card.scrollHeight, clientHeight: card.clientHeight,
+        };
+      }, [p.x, p.y]);
+      const label = `${width}x${height} ${p.title || p.id} at (${p.x.toFixed(1)}, ${p.y.toFixed(1)})`;
+      assert.equal(observed.title, p.title, `${label}: observation shows the tapped work`);
+      const overlap = observed.rect.l < p.rect.r && observed.rect.r > p.rect.l && observed.rect.t < p.rect.b && observed.rect.b > p.rect.t;
+      assert.equal(overlap, false, `${label}: observation card does not intersect its Point anchor (card ${JSON.stringify(observed.rect)}, anchor ${JSON.stringify(p.rect)})`);
+      const gap = Math.max(p.rect.t - observed.rect.b, observed.rect.t - p.rect.b);
+      assert.ok(gap >= 7.95, `${label}: observation card keeps >=8px clear of its Point (gap ${gap.toFixed(2)}, card ${JSON.stringify(observed.rect)}, anchor ${JSON.stringify(p.rect)}, ${observed.classes})`);
+      assert.equal(observed.hittable, true, `${label}: observed Point stays elementFromPoint-hittable (hit ${observed.hit}, card ${JSON.stringify(observed.rect)})`);
+      assert.ok(observed.scrollHeight >= observed.clientHeight, `${label}: internal scroll keeps content reachable without loss`);
+      // Second tap on the same Point opens Detail; closing leaves no stale state.
+      await page.touchscreen.tap(p.x, p.y);
+      const opened = await page.waitForFunction(() => !document.querySelector('#trial-detail').hidden, null, { timeout: 700 })
+        .then(() => true).catch(() => false);
+      assert.equal(opened, true, `${label}: second tap at the same Point opens Detail (card ${JSON.stringify(observed.rect)}, gap ${gap.toFixed(2)})`);
+      await page.locator('#trial-detail-close').tap();
+      await page.locator('#trial-detail').waitFor({ state: 'hidden' });
+      await page.waitForTimeout(40);
+      const stale = await page.evaluate(() => ({
+        preview: !document.querySelector('#point-preview').hidden,
+        provisional: document.querySelectorAll('#map-target [data-work].is-provisional').length,
+      }));
+      assert.deepEqual(stale, { preview: false, provisional: 0 }, `${label}: closing Detail leaves no stale observation or provisional state`);
+      if (await page.locator('#point-preview').isVisible().catch(() => false)) {
+        await page.keyboard.press('Escape');
+        await page.locator('#point-preview').waitFor({ state: 'hidden' });
+      }
+    }
+    if (width === 320 && height === 570) {
+      // Named review4 S-1 case: U-ena Character Song (album) at (252.2, 361.8).
+      const u = await page.evaluate(() => {
+        const work = [...document.querySelectorAll('#map-target [data-work]')]
+          .find(node => node.dataset.tooltipTitle === 'U-ena Character Song (album)');
+        if (!work || work.classList.contains('is-inactive') || work.classList.contains('is-hidden') ||
+            work.closest('[inert]') || work.getAttribute('aria-hidden') === 'true') return null;
+        const anchor = work.querySelector('[data-point-float]');
+        const r = anchor.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        if (!(hit === anchor || anchor.contains(hit))) return null;
+        return { id: work.dataset.workId, title: work.dataset.tooltipTitle, x, y,
+          rect: { l: r.left, t: r.top, r: r.right, b: r.bottom } };
+      });
+      assert.ok(u, '320x570: U-ena Character Song Point is live and unobstructed');
+      assert.ok(Math.abs(u.y - 361.8) < 2, `320x570: U-ena Point is near review4 y=361.8 (got ${u.y.toFixed(1)})`);
+      await page.touchscreen.tap(u.x, u.y);
+      await page.locator('#point-preview').waitFor({ state: 'visible' });
+      await page.waitForTimeout(60);
+      const card = await page.evaluate(([x, y]) => {
+        const el = document.querySelector('#point-preview'); const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(x, y);
+        return { rect: { l: r.left, t: r.top, r: r.right, b: r.bottom }, maxHeight: el.style.maxHeight,
+          scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, classes: el.className,
+          hittable: Boolean(hit && hit.closest('[data-point-float]')) && !Boolean(hit.closest('#point-preview')),
+          linkHref: document.querySelector('#point-preview [data-preview-link]')?.getAttribute('href') ?? null,
+          detailsHidden: document.querySelector('#point-preview [data-preview-details]')?.hidden ?? true };
+      }, [u.x, u.y]);
+      const overlap = card.rect.l < u.rect.r && card.rect.r > u.rect.l && card.rect.t < u.rect.b && card.rect.b > u.rect.t;
+      const gap = Math.max(u.rect.t - card.rect.b, card.rect.t - u.rect.b);
+      assert.equal(overlap, false, `320x570 U-ena: card clear of its Point (card ${JSON.stringify(card.rect)}, anchor ${JSON.stringify(u.rect)})`);
+      assert.ok(gap >= 7.95, `320x570 U-ena: card ends >=8px clear of anchor (gap ${gap.toFixed(2)}, maxHeight ${card.maxHeight}, classes ${card.classes})`);
+      assert.equal(card.hittable, true, '320x570 U-ena: Point remains elementFromPoint-hittable');
+      assert.ok(card.linkHref && card.linkHref.startsWith('https://') && card.detailsHidden === false, '320x570 U-ena: OPEN WORK and DETAILS stay available');
+      assert.ok(card.scrollHeight >= card.clientHeight, '320x570 U-ena: capped card scrolls internally');
+      await shot(run, '320x570-portrait-u-ena-card-clear.png');
+      await page.touchscreen.tap(u.x, u.y);
+      await page.locator('#trial-detail').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#trial-detail-title').textContent(), u.title, '320x570 U-ena: second tap opens its Detail');
+      await shot(run, '320x570-portrait-u-ena-second-tap-detail.png');
+      await page.locator('#trial-detail-close').tap();
+      await page.locator('#trial-detail').waitFor({ state: 'hidden' });
+      await page.waitForTimeout(60);
+      const stale = await page.evaluate(() => ({
+        preview: !document.querySelector('#point-preview').hidden,
+        provisional: document.querySelectorAll('#map-target [data-work].is-provisional').length,
+        detail: !document.querySelector('#trial-detail').hidden,
+      }));
+      assert.deepEqual(stale, { preview: false, provisional: 0, detail: false }, '320x570 U-ena: no stale card/Detail after close');
+    }
+    assert.deepEqual(errors, [], `${width}x${height}: no page errors`);
+    assert.deepEqual(consoleErrors, [], `${width}x${height}: no console errors`);
+    console.log(`PASS portrait Point coverage ${width}x${height}: ${points.length} unobstructed live Points; every card >=8px clear of its anchor, Point hittable, second tap opens Detail, no stale state`);
+  } finally {
+    await run.context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || undefined, headless: true, chromiumSandbox: true,
@@ -1040,12 +1268,15 @@ async function suiteWheelTouchInterplay(browser, { width, height }) {
     ]) {
       await suiteLayoutsTargets(browser, viewport);
     }
+    for (const viewport of [{ width: 320, height: 570 }, { width: 360, height: 800 }, { width: 390, height: 844 }]) {
+      await suitePortraitCoverage(browser, viewport);
+    }
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await suiteWheelTouchInterplay(browser, viewport);
     }
     await suiteFreezeTouch(browser);
     await suiteDesktopAndHybrid(browser);
-    console.log('PASS mobile-touch: all touch/layout/target/hybrid/freeze checks');
+    console.log('PASS mobile-touch: all touch/layout/target/coverage/hybrid/freeze checks');
   } finally {
     await browser.close();
   }

@@ -86,7 +86,13 @@ export function bootArchiveHud() {
   function syncFilterClearance() {
     if (!filterEl) return;
     const height = filterEl.getBoundingClientRect().height;
-    if (height > 0) root.style.setProperty('--hud-filter-height', `${Math.round(height * 100) / 100}px`);
+    if (height > 0) {
+      const value = `${Math.round(height * 100) / 100}px`;
+      root.style.setProperty('--hud-filter-height', value);
+      // Short-landscape drawers sit above the bottom filter/footer lane; share
+      // the measured readout height so a wrapped filter keeps that lane clear.
+      document.body.style.setProperty('--hud-filter-height', value);
+    }
   }
 
   const portraitMedia = window.matchMedia('(max-width: 600px) and (orientation: portrait)');
@@ -263,7 +269,10 @@ export function bootArchiveHud() {
     const detailValue = (event as CustomEvent<{ workId?: string | null; active?: boolean }>).detail;
     if (detailValue?.active) observationId = detailValue.workId ?? null;
     else observationId = null;
-    scheduleSync();
+    // Keep the observation readout in the same task as the card show/hide so
+    // leaving a Point never exposes a stale source for a frame.
+    updateSelection();
+    updateMode();
   });
   subscribe(() => scheduleSync());
   if (scene) {

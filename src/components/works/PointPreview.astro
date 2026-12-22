@@ -166,6 +166,7 @@ import HudIcon from '../ui/HudIcon.astro';
     return () => window.clearTimeout(id);
   };
   let placedSize: string | null = null;
+  let placing = false;
   const lead = card.querySelector<HTMLElement>('.caption-lead')!;
   const previewSize = () => `${card.offsetWidth}:${card.offsetHeight}:${lead.offsetHeight}:${tags.offsetHeight}:${card.classList.contains('is-caption')}`;
 
@@ -315,32 +316,79 @@ import HudIcon from '../ui/HudIcon.astro';
     placeLeader();
   }
 
+  // Portrait phones: both above/below lanes are measured, and the final card
+  // is kept at least 8px clear of the observed Point's anchor rect. If neither
+  // lane fits the natural card, the roomier side scrolls internally (hidden
+  // bar) rather than covering its own Point.
+  function placePortrait() {
+    if (!anchor) return;
+    const gap = 8;
+    card.classList.add('is-caption');
+    card.classList.remove('is-portrait-above');
+    card.style.left = card.style.top = card.style.maxHeight = '';
+    // Clear the measured HUD column (wrapped tags, keyboard hint) instead of a
+    // fixed top that a taller readout column can grow into.
+    const hudBottom = syncPortraitHudBottom();
+    if (hudBottom > 0) card.style.setProperty('--point-card-top', `${Math.round((hudBottom + 8) * 100) / 100}px`);
+    else card.style.removeProperty('--point-card-top');
+    // Bottom-anchored pose: its bottom edge is the bottom lane boundary.
+    const bottomEdge = card.getBoundingClientRect().bottom;
+    // Above pose: its top edge is the top lane boundary.
+    card.classList.add('is-portrait-above');
+    const topEdge = card.getBoundingClientRect().top;
+    const naturalH = Math.max(card.offsetHeight, card.scrollHeight);
+    const clearAbove = anchor.top - gap;
+    const clearBelow = anchor.bottom + gap;
+    const aboveRoom = clearAbove - topEdge;
+    const belowRoom = bottomEdge - clearBelow;
+    const aboveFull = aboveRoom >= naturalH - 0.5;
+    const belowFull = belowRoom >= naturalH - 0.5;
+    let chosen: 'above' | 'below';
+    let cap: number | null = null;
+    if (aboveFull || belowFull) {
+      if (aboveFull && belowFull) {
+        // Both lanes fit: keep the original side preference.
+        chosen = bottomEdge - naturalH < anchor.bottom + 12 ? 'above' : 'below';
+      } else chosen = aboveFull ? 'above' : 'below';
+    } else if (aboveRoom >= belowRoom) {
+      chosen = 'above';
+      cap = Math.max(0, aboveRoom);
+    } else {
+      chosen = 'below';
+      cap = Math.max(0, belowRoom);
+    }
+    side = chosen;
+    card.classList.toggle('is-portrait-above', chosen === 'above');
+    if (chosen === 'below') card.style.removeProperty('--point-card-top');
+    if (cap != null) card.style.maxHeight = `${Math.floor(cap * 100) / 100}px`;
+    // Guard the rendered box against fractional heights so the gap is real.
+    const placed = card.getBoundingClientRect();
+    if (chosen === 'above' && placed.bottom > anchor.top - gap + 0.01) {
+      const room = Math.floor(Math.max(0, anchor.top - gap - placed.top) * 100) / 100;
+      card.style.maxHeight = `${room}px`;
+    } else if (chosen === 'below' && placed.top < anchor.bottom + gap - 0.01) {
+      const room = Math.floor(Math.max(0, placed.bottom - anchor.bottom - gap) * 100) / 100;
+      card.style.maxHeight = `${room}px`;
+    }
+    if (leader) leader.hidden = true;
+    placedSize = previewSize();
+  }
+
   function place() {
     if (!origin) return;
-    anchor = origin.getBoundingClientRect();
-    card.classList.remove('is-portrait-above');
-    if (!portrait?.matches && compactLandscape.matches) {
-      card.style.removeProperty('--point-card-top');
-      placeCompactLandscape(document.documentElement.clientWidth, document.documentElement.clientHeight);
-      return;
-    }
-    if (portrait?.matches) {
-      card.classList.add('is-caption');
-      card.style.left = card.style.top = card.style.maxHeight = '';
-      const bottomCard = card.getBoundingClientRect();
-      side = bottomCard.top < anchor.bottom + 12 ? 'above' : 'below';
-      card.classList.toggle('is-portrait-above', side === 'above');
-      if (side === 'above') {
-        // Clear the measured HUD column (wrapped tags, keyboard hint) instead
-        // of a fixed top that a taller readout column can grow into.
-        const hudBottom = syncPortraitHudBottom();
-        if (hudBottom > 0) card.style.setProperty('--point-card-top', `${Math.round((hudBottom + 8) * 100) / 100}px`);
-        else card.style.removeProperty('--point-card-top');
-      } else card.style.removeProperty('--point-card-top');
-      if (leader) leader.hidden = true;
-      placedSize = previewSize();
-      return;
-    }
+    placing = true;
+    try {
+      anchor = origin.getBoundingClientRect();
+      card.classList.remove('is-portrait-above');
+      if (!portrait?.matches && compactLandscape.matches) {
+        card.style.removeProperty('--point-card-top');
+        placeCompactLandscape(document.documentElement.clientWidth, document.documentElement.clientHeight);
+        return;
+      }
+      if (portrait?.matches) {
+        placePortrait();
+        return;
+      }
     const gap = 19, edge = 12;
     const viewportWidth = document.documentElement.clientWidth, vy = document.documentElement.clientHeight;
     const wheelLeft = document.getElementById('archive-wheel')?.getBoundingClientRect().left;
@@ -395,6 +443,9 @@ import HudIcon from '../ui/HudIcon.astro';
     card.style.top = clamp(y,edge,vy-edge-finalHeight)+'px';
     placedSize = previewSize();
     placeLeader();
+    } finally {
+      placing = false;
+    }
   }
 
   // Keep the actual gap open, not a race against a timer. The tolerant corridor
@@ -692,14 +743,23 @@ import HudIcon from '../ui/HudIcon.astro';
     }, 320);
   });
   window.addEventListener('archive-hud-bottom', event => {
-    if (!origin || card.hidden || !portrait?.matches || !card.classList.contains('is-portrait-above')) return;
+    if (!origin || card.hidden || placing || !portrait?.matches || !card.classList.contains('is-portrait-above')) return;
     const bottom = Number((event as CustomEvent<{ bottom?: number }>).detail?.bottom);
     if (!Number.isFinite(bottom) || bottom <= 0) return;
     const target = Math.round((bottom + 8) * 100) / 100;
     const current = parseFloat(card.style.getPropertyValue('--point-card-top')) || 0;
     // Only move down for a taller HUD; a fading keyboard hint must not make
     // the open observation card drift upward.
-    if (target > current + 0.5) card.style.setProperty('--point-card-top', `${target}px`);
+    if (target > current + 0.5) {
+      card.style.setProperty('--point-card-top', `${target}px`);
+      if (anchor) {
+        // A taller HUD pushes the above card down; keep its bottom 8px clear of
+        // the observed Point instead of letting it grow across the anchor.
+        const room = Math.floor(Math.max(0, anchor.top - 8 - target) * 100) / 100;
+        const natural = Math.max(card.offsetHeight, card.scrollHeight);
+        if (natural > room) card.style.maxHeight = `${room}px`;
+      }
+    }
   });
   window.addEventListener('work-filters-applied', () => hide());
   window.addEventListener('archive-preview-dismiss', () => hide());

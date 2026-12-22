@@ -197,6 +197,15 @@ async function closeOverlays(page) {
             const measured = await measureCard(page, '#point-preview');
             assertCard(measured, `${width}x${height} observation placement ${id}`, viewport);
             assert.ok(measured.classes.includes('is-caption'), 'portrait observation uses the caption card');
+            const anchorRect = await page.evaluate(id => {
+              const r = document.querySelector(`#map-target [data-work-id="${CSS.escape(id)}"] [data-point-float]`).getBoundingClientRect();
+              return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+            }, id);
+            const overlap = measured.rect.left < anchorRect.right && measured.rect.right > anchorRect.left &&
+              measured.rect.top < anchorRect.bottom && measured.rect.bottom > anchorRect.top;
+            assert.equal(overlap, false, `${width}x${height} ${id}: portrait card does not overlap its Point anchor`);
+            const gap = Math.max(anchorRect.top - measured.rect.bottom, measured.rect.top - anchorRect.bottom);
+            assert.ok(gap >= 7.95, `${width}x${height} ${id}: portrait card ends >=8px clear of its Point (gap ${gap.toFixed(2)})`);
             const above = measured.classes.includes('is-portrait-above');
             if (above) assert.ok(measured.rect.top >= 0 && measured.rect.bottom <= height, 'above portrait card stays in viewport');
             else assert.ok(measured.rect.bottom <= height - 52 + 0.5, 'below portrait card clears the bottom dock');

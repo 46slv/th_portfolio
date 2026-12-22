@@ -22,6 +22,7 @@ export function bootArchiveNavigation() {
     archiveContent.inert = false;
   });
   const portrait = archivePortraitMedia();
+  const compactLandscape = window.matchMedia('(orientation: landscape) and (max-height: 480px)');
   const wheel = document.getElementById('archive-wheel');
   const isDisclosure = (panel: unknown): panel is Disclosure => panel === 'tag' || panel === 'year' || panel === 'audio';
   function syncDisclosureDock(active: Panel | null) {
@@ -79,8 +80,16 @@ export function bootArchiveNavigation() {
       const safeTop = Math.max(margin, Math.ceil(headerBottom + 8));
       const x = r.right + 12;
       panel.style.width = `${Math.min(panel.offsetWidth, Math.max(1, lane - x - margin))}px`;
-      panel.style.maxHeight = `${Math.max(44, vh - safeTop - margin)}px`;
       panel.style.left = `${x}px`;
+      if (compactLandscape.matches) {
+        // Short landscape: CSS owns the vertical lane between the top HUD
+        // header/corpus and the bottom #hud-filter/footer readout, keeping the
+        // 44px coarse faders with hidden-bar internal scroll.
+        panel.style.top = '';
+        panel.style.maxHeight = '';
+        return;
+      }
+      panel.style.maxHeight = `${Math.max(44, vh - safeTop - margin)}px`;
       panel.style.top = `${clamp(r.top + r.height / 2 - panel.offsetHeight / 2,
         safeTop, Math.max(safeTop, vh - margin - panel.offsetHeight))}px`;
     }
