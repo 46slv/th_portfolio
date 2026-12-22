@@ -109,18 +109,39 @@ async function activateLabel(page) {
 async function formerCollision(page, title, touch) {
   const p = page.locator('[data-work]').filter({has:page.locator('[data-point-float]')});
   const position = await p.evaluateAll((nodes,title) => {
+    const live = [...document.querySelectorAll('#map-target [data-work]')].filter(work =>
+      !work.classList.contains('is-inactive') && !work.classList.contains('is-hidden') && !work.closest('[inert]'))
+      .map((work, index) => {
+        const anchor = work.querySelector('[data-point-float]'), r = anchor.getBoundingClientRect();
+        return { title: work.dataset.tooltipTitle, href: anchor.href, x: r.x + r.width / 2, y: r.y + r.height / 2,
+          z: Number(work.style.zIndex) || 0, index };
+      });
     const node=nodes.find(n=>n.dataset.tooltipTitle===title);
     const b=node.querySelector('[data-point-float]').getBoundingClientRect();
     const x=b.x+b.width/2,y=b.y+b.height/2;
     const actual=document.elementFromPoint(x,y)?.closest('[data-point-float]');
-    return {x,y,title:actual?.closest('[data-work]').dataset.tooltipTitle,href:actual?.href};
+    // Touch resolves the nearest live Point centre (44px-equivalent cluster
+    // rule); mouse uses the topmost element at the sampled position.
+    const nearest=[...live].sort((a,b)=>{
+      const da=Math.hypot(a.x-x,a.y-y), db=Math.hypot(b.x-x,b.y-y);
+      if (Math.abs(da-db)>1e-6) return da-db;
+      return b.z-a.z || b.index-a.index;
+    })[0];
+    return {x,y,title:actual?.closest('[data-work]').dataset.tooltipTitle,href:actual?.href,
+      nearestTitle:nearest?.title,nearestHref:nearest?.href};
   },title);
   assert(position.title, 'formerly Wheel-occluded position now reaches a Point (possibly an overlapping Point)');
+  assert(position.nearestTitle, 'nearest live Point exists at the sampled position');
   if (touch) {
     await page.touchscreen.tap(position.x,position.y);
+    await page.locator('#point-preview').waitFor({state:'visible'});
+    assert.equal(await page.locator('#point-preview-title').textContent(),position.nearestTitle);
+    assert.equal(await page.locator('[data-preview-link]').getAttribute('href'),position.nearestHref);
+    assert.equal(await page.locator('#trial-detail').isVisible(),false,'first touch tap observes without Detail');
+    await page.locator('#point-preview [data-preview-details]').tap();
     await page.locator('#trial-detail').waitFor({state:'visible'});
-    assert.equal(await page.locator('#trial-detail-title').textContent(),position.title);
-    assert.equal(await page.locator('#trial-detail-link').getAttribute('href'),position.href);
+    assert.equal(await page.locator('#trial-detail-title').textContent(),position.nearestTitle);
+    assert.equal(await page.locator('#trial-detail-link').getAttribute('href'),position.nearestHref);
     await page.locator('#trial-detail-close').tap();
   } else {
     await page.mouse.move(position.x,position.y);

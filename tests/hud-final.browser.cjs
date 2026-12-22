@@ -667,23 +667,29 @@ async function suiteObservation(browser, origin) {
     console.log('PASS immediate hover observation window, diagonal CTA, keyboard parity, commit on click, Wheel card separation');
   } finally { await context.close(); }
 
-  // Touch: no hover window; tap goes straight to Detail.
+  // Touch: first tap observes without Detail; second tap on the same Point opens Detail.
   const mobile = await bootPage(browser, origin, { width: 390, height: 844, touch: true });
   try {
     const { page } = mobile;
     await enter(page, true);
     const point = await usablePoint(page);
-    const data = await point.evaluate(node => ({ id: node.closest('[data-work]').dataset.workId, href: node.href }));
+    const data = await point.evaluate(node => ({ id: node.closest('[data-work]').dataset.workId, href: node.href, title: node.closest('[data-work]').dataset.tooltipTitle }));
     const b = await point.boundingBox();
-    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    const x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await page.touchscreen.tap(x, y);
+    await page.locator('#point-preview').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#point-preview-title').textContent(), data.title);
+    assert.equal(await page.locator('#point-preview [data-preview-details]').isVisible(), true, 'touch observation shows DETAILS');
+    assert.equal(await page.locator('#trial-detail').isVisible(), false, 'first touch tap opens observation without Detail');
+    await page.touchscreen.tap(x, y);
     await page.locator('#trial-detail').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#trial-detail').getAttribute('data-work-id'), data.id);
     assert.equal(await page.locator('#trial-detail-link').getAttribute('href'), data.href);
-    assert.equal(await page.locator('#point-preview').isVisible(), false, 'touch opens Detail without a hover window');
+    assert.equal(await page.locator('#point-preview').isVisible(), false, 'second touch tap replaces observation with Detail');
     await page.locator('#trial-detail-close').tap();
     await page.locator('#trial-detail').waitFor({ state: 'hidden' });
     assert.deepEqual(mobile.errors, []);
-    console.log('PASS touch: tap opens Detail directly, no hover observation window');
+    console.log('PASS touch: first tap observes (no Detail), second tap on the same Point opens Detail');
   } finally { await mobile.context.close(); }
 }
 
@@ -970,6 +976,9 @@ async function suiteResponsive(browser, origin) {
     await page.locator('#point-preview').waitFor({ state: 'hidden' });
     await point.evaluate(el => el.blur());
     await page.touchscreen.tap(pb.x + pb.width / 2, pb.y + pb.height / 2);
+    await page.locator('#point-preview').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#trial-detail').isVisible(), false, '390 first touch tap observes without Detail');
+    await page.locator('#point-preview [data-preview-details]').tap();
     await page.locator('#trial-detail').waitFor({ state: 'visible' });
     await page.waitForTimeout(200);
     assert.equal(await page.locator('#hud-selection').evaluate(el => getComputedStyle(el).display), 'none',
@@ -1017,6 +1026,9 @@ async function suiteResponsive(browser, origin) {
     const point = await usablePoint(page);
     const pb = await point.boundingBox();
     await page.touchscreen.tap(pb.x + pb.width / 2, pb.y + pb.height / 2);
+    await page.locator('#point-preview').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#trial-detail').isVisible(), false, '320 first touch tap observes without Detail');
+    await page.locator('#point-preview [data-preview-details]').tap();
     await page.locator('#trial-detail').waitFor({ state: 'visible' });
     await page.waitForTimeout(200);
     assert.equal(await page.locator('#hud-selection').evaluate(el => getComputedStyle(el).display), 'none', '320 Detail replaces the duplicate selection strip');
@@ -1170,6 +1182,9 @@ async function suitePortraitOverlap(browser, origin) {
 
       // Detail card: duplicate selection strip yields; detail clears HUD and dock.
       await page.touchscreen.tap(pb.x + pb.width / 2, pb.y + pb.height / 2);
+      await page.locator('#point-preview').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#trial-detail').isVisible(), false, `${width}: first touch tap observes without Detail`);
+      await page.locator('#point-preview [data-preview-details]').tap();
       await page.locator('#trial-detail').waitFor({ state: 'visible' });
       await page.waitForTimeout(200);
       assert.equal(await selectionDisplay(), 'none', `${width}: Detail hides the duplicate selection strip`);

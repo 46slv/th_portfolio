@@ -97,15 +97,25 @@ async function waitHidden(page, selector) {
     await mobile.route('https://img.youtube.com/**', route=>route.abort());
     mobile.on('pageerror',e=>errors.push(e.message));
     await ready(mobile);
+    const { observeByTap, openDetailBySecondTap, openDetailByDetailsAction } = require('./point-helpers.cjs');
     const mp=await usablePoint(mobile);
-    await mp.tap();
-    assert(await mobile.locator(detail).isVisible());
+    let coords=await observeByTap(mobile,mp);
+    assert.equal(await mobile.locator(detail).isVisible(), false, 'first touch tap observes without opening Detail');
+    assert.equal(await mobile.locator(near+' [data-preview-details]').isVisible(), true, 'touch observation shows DETAILS');
+    await openDetailByDetailsAction(mobile);
     assert.equal(await mobile.locator(detail+' a').getAttribute('href'),await mp.getAttribute('href'));
     await waitHidden(mobile,near);
     await mobile.locator('#trial-detail-close').tap();
     await waitHidden(mobile,detail);
+    // A fresh touch tap observes again; the same Point's second tap opens Detail.
+    coords=await observeByTap(mobile,mp);
+    assert.equal(await mobile.locator(detail).isVisible(), false, 'fresh first tap only observes');
+    await openDetailBySecondTap(mobile,coords);
+    assert.equal(await mobile.locator(detail+' a').getAttribute('href'),await mp.getAttribute('href'));
+    await mobile.locator('#trial-detail-close').tap();
+    await waitHidden(mobile,detail);
     assert.deepEqual(errors,[]);
     await mobile.close();
-    console.log('mobile touch: tap, matching work link, dismiss');
+    console.log('mobile touch: first tap observation + DETAILS/second tap Detail, matching work link, dismiss');
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exit(1);});

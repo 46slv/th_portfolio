@@ -56,7 +56,10 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+.tag-wheel::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 .tag-wheel.is-dragging {
   cursor: grabbing;
@@ -119,6 +122,19 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Keep each visible station a 44px touch target even when the drum scales
+   off-centre stations down; --tag-hit-size is set from the station scale. */
+.tag-wheel__station::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--tag-hit-size, 44px);
+  height: var(--tag-hit-size, 44px);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
 }
 
 .tag-wheel__station .line-action__word {

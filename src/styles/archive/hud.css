@@ -204,6 +204,13 @@ body.archive-rebuild #trial-audio { z-index:67; width:min(328px,calc(100vw - 32p
 body.archive-rebuild #v-meter { height:var(--hud-rule-width); background:var(--hud-meter-track); }
 body.archive-rebuild #v-bar { background:var(--th-accent); }
 #trial-audio input[type="range"] { height:28px; background:transparent; cursor:pointer; }
+/* Coarse/touch-capable pointers keep a 44px fader hit height even in short
+   landscape where the desktop 28px row would be below the touch target. */
+@media (any-pointer: coarse), (pointer: coarse), (hover: none) {
+  body.archive-rebuild #trial-audio input[type="range"] { height:44px; min-height:44px; }
+  body.archive-rebuild #trial-audio input[type="range"]::-webkit-slider-thumb { width:16px; height:16px; margin-top:-7px; }
+  body.archive-rebuild #trial-audio input[type="range"]::-moz-range-thumb { width:16px; height:16px; }
+}
 #trial-audio input[type="range"]::-webkit-slider-runnable-track { height:var(--hud-rule-width); background:var(--hud-slider-track); border-radius:0; }
 #trial-audio input[type="range"]::-webkit-slider-thumb { width:10px; height:10px; margin-top:-4.5px; background:var(--hud-slider-thumb); box-shadow:0 0 0 var(--hud-rule-width) var(--hud-slider-ring); border-radius:50%; }
 #trial-audio input[type="range"]::-moz-range-track { height:var(--hud-rule-width); background:var(--hud-slider-track); border-radius:0; }

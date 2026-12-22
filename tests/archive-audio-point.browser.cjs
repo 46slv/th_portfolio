@@ -72,7 +72,11 @@ async function main() {
             return point.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
           })?.dataset.workId);
           assert(id, 'at least one unobstructed Point');
-          await activate(page.locator(`[data-work-id=${JSON.stringify(id)}] [data-point-float]`));
+          const pointLocator = page.locator(`[data-work-id=${JSON.stringify(id)}] [data-point-float]`);
+          if (touch) {
+            const { tapPointToDetail } = require('./point-helpers.cjs');
+            await tapPointToDetail(page, pointLocator);
+          } else await activate(pointLocator);
           await page.waitForFunction(id => document.querySelector('#trial-detail:not([hidden])')?.dataset.workId === id, id, {timeout:3500});
           result.detail = id;
           // Read after browser events and the possible suspend/resume Promise have settled.

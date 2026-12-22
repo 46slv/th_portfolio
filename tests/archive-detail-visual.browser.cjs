@@ -1,5 +1,6 @@
 // Built-route, private ephemeral loopback. PLAYWRIGHT_CORE and CHROME_PATH required.
 const assert = require('node:assert/strict');
+const { tapPointToDetail } = require('./point-helpers.cjs');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -151,7 +152,8 @@ async function main() {
           await page.touchscreen.tap(3,height-72);
           await page.locator('#point-preview').waitFor({state:'hidden'});
         }
-        await activate(target);
+        if (touch) await tapPointToDetail(page, target, { viaDetails: true });
+        else await activate(target);
         const detail=page.locator('#trial-detail'); await detail.waitFor({state:'visible'});
         assert.equal(await detail.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px','Detail has no frame');
         assert.match(await detail.evaluate(el=>getComputedStyle(el).backgroundImage),/radial-gradient/,'Detail backing is feathered');
@@ -180,7 +182,8 @@ async function main() {
         }),href);
         assert(nextIndex>=0,'second real work available for stale URL check');
         const nextPoint=point.nth(nextIndex), nextHref=await nextPoint.getAttribute('href');
-        await activate(nextPoint);
+        if (touch) await tapPointToDetail(page, nextPoint, { viaDetails: true });
+        else await activate(nextPoint);
         await detail.waitFor({state:'visible'});
         assert.equal(await detail.locator('#trial-detail-link').getAttribute('href'),nextHref);
         if (!fail) {

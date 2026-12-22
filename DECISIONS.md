@@ -428,3 +428,33 @@ Aを最終実装として安定版 `fix/dsh-requirements-20261221` に統合す�
 ### Rollback
 
 `TagFilter.astro` / `tag-wheel.css` / `tagWheel.ts` のホイール実装を旧横スクロール行へ戻し、`hud.css` の `.trial-filter-options` と `archive-portrait.css` の `scrollbar-width:auto` / webkit 表示規則、`PointPreview.astro` の `overflow:auto` を復元する（ただしオーナー指示は scrollbar 除去とロータリー・ホイールを正とする）。
+
+## 2026-12-22: DEV-29 スマホ/タッチでは Point を二段階観測（タップ→観察、再タップ/DETAILS→Detail）とし、44px 相当のヒット領域を確保する
+
+### Background
+
+オーナー質問（2026-12-22、チャット合意）: 「スマホ前提だと、ホバーがないからどうしたらいいかな？」。従来は touch タップで Point が即 Detail を開き、hover 観察カードを見る手段がなかった。一方で既存テストは「touch タップ=即 Detail」を前提にしていた。また Point の見た目は 16px cross/dot で、密クラスタでは拡大ヒット領域が後続 sibling に完全に覆われる懸念があった。モバイルでは Tag station の縮小表示や landscape の audio fader 28px など 44px 未満の実効ターゲットも残っていた。
+
+### Decision
+
+- **入力判定は viewport 幅ではなく実 pointer type/tap で行う。** mouse hover/focus=即時観察、mouse click/Enter=Detail 直行、keyboard focus/Enter は従来どおり。touch とホバーを発生させない pen は二段階。hybrid 端末では mouse 使用時 desktop 挙動、touch 時二段階を同一ページで両立する。
+- **touch 二段階契約:** 1回目の Point タップは観察のみ（即時 provisional highlight + 観察カード: 実サムネイル/タイトル/年/タグ/座標。Detail は開かず、永続選択・Wheel station を変えない）。同じ Point への2回目タップ、または観察カードの実 `DETAILS` ボタン（HUD-thin、44px、touch/coarse の観察で表示、desktop mouse hover では非表示）で Detail。別 Point タップは観察切替のみ。空の map/背景タップは観察終了・provisional 解除。`OPEN WORK` は従来どおり別の外部 `target=_blank` リンク。Wheel 開中の Point タップは station を変えず観察し、desktop の pointer-leave 等 Wheel が開いたままの観察終了では S-4 通り現在 station の Wheel Card を復元する。touch の背景タップは観察を閉じ、既存契約どおり Wheel も閉じて stale card を残さない。Detail 終了/背景/フィルタで stale card を残さない。
+- **ジェスチャ抑止:** drag/swipe/pan/pinch は 10px の移動閾値、マルチタッチ、pointercancel で trailing click を抑止し、観察/Detail を開かない。新しい pointerdown で前回抑止を解除する。
+- **44px 相当ヒット領域:** coarse/touch の Point は見た目 16px cross/dot を変えず、22px 半径内の最近傍 live Point centre を解決する（Voronoi、同距離は inline z-index→DOM 順の最前面）。これにより 390/320 の密クラスタでも各 Point の中心が到達可能で、後続 sibling が隣接点を完全に塞がない。`is-touch-input` class と `(pointer: coarse)/(hover: none)` でタッチ入力を識別する。
+- **ターゲット/横スクロール:** Tag wheel の可視 station は鼓の scale を打ち消す不可視ヒット box で実効 44px 以上（`--tag-hit-size`）。`ALL TAGS`/Close/Year option/Wheel toggle・Prev・Next・観察カード `DETAILS`/`OPEN WORK`/Detail link は 44px 以上。coarse/touch では audio fader を 44px ヒット高にする。カード類のネイティブスクロールバー/横オーバーフローなしは維持する。portrait above/below に加え、短い landscape（max-height 480px）では観察カードを HUD/操作部/dock/Wheel/自分の Point を避ける位置へ置き（必要なら既存の compact caption へ reflow、極端時のみ hidden-bar 縦スクロール）、Detail は上下 HUD レーンと Wheel レーンを避けて内部 hidden-bar スクロールにする。667x375/844x390 等で確認する。
+- **共有 TagFilter の互換:** `/`・`/archive-trial/`・`/archive-rebuild/` は同じロータリー TagFilter を使い、1440/390 で no page/console error・Tag 操作・横オーバーフローなしを確認。legacy `/archive-trial/` は音声のみの Pause/Resume を維持する。
+
+### Reason
+
+ホバーのないスマホでも、既存の Wheel ドックと同じ「観察してから Detail」の段階性を保ち、誤タップでいきなり Detail を開かない。desktop/hybrid の既存操作性を壊さず、密クラスタでも拡大ヒットが隣接点を奪わないようにするため。
+
+### Impact
+
+- 変更: `src/lib/pointTouch.ts`（新規・純粋入力判定）、`src/lib/pointTouchBrowser.ts`（新規・DOM/ジェスチャ境界）、`src/lib/archiveNavigationBrowser.ts`、`src/components/works/PointPreview.astro`、`src/styles/archive/hud.css`、`src/styles/archive-portrait.css`、`src/styles/archive-rebuild.css`、`src/styles/tag-wheel.css`、`src/components/filters/TagFilter.astro`。
+- テスト: 新規 `tests/point-touch.test.mjs`、`tests/mobile-touch.browser.cjs`、`tests/legacy-tag-compat.browser.cjs`、`tests/point-helpers.cjs`。既存の即 Detail 前提テスト（`archive-interactions`、`point-preview`、`archive-audio-point`、`archive-detail-visual`、`wheel-point`、`acceptance-fixes`、`hud-final`、`archive-keyboard`）を新契約へ意図的更新（アサーション弱化なし）。
+- 仕様: `docs/spec/TH_PORTFOLIO_GRAPH_CENTERED_UI_SPEC.md` §4.4/§6.3/§7.1/§8.1/§9/§10.3、`docs/agent/EDITING-JA.md`、`.local/REPORT.md`。
+- 非変更: 作品データ・座標・OR/AND フィルタロジック、Wheel A 形状/リム撤去/静止マップ、Stop/Pause 統一、legacy `/archive-trial/` の音声のみ Pause、`/` の既存レイアウト、Tailscale・4279/4281/4283・main。
+
+### Rollback
+
+`archiveNavigationBrowser.ts` の touch click 分岐を旧「即 `navigation.openWork`」へ戻し、`PointPreview.astro` の `archive-point-tap`/`DETAILS`/22px 解決を外し、`pointTouch*.ts` を削除する。`tag-wheel.css` の `::before` ヒット拡張と `--tag-hit-size`、`hud.css` の coarse fader 規則を外す。関連テストと仕様/Decision を旧「touch=即 Detail」へ戻す（ただしオーナー合意は二段階を正とする）。

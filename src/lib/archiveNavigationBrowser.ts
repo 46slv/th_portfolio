@@ -4,9 +4,11 @@ import { dispatchArchiveSelection } from './archiveSelectionBrowser';
 import { getTags, getYear } from './filterStore';
 import { tagLabel } from './archiveHud';
 import { archivePortraitMedia } from './archivePortrait';
+import { bindPointTouchInput, isPointTapSuppressed, pointClickMode, resolveNearestLivePoint } from './pointTouchBrowser';
 
 // Page-scoped browser adapter. No browser, store or layout dependency crosses into the use case.
 export function bootArchiveNavigation() {
+  bindPointTouchInput();
   const tagDrawer = document.getElementById('trial-tag');
   const yearDrawer = document.getElementById('trial-year');
   const audioDrawer = document.getElementById('trial-audio');
@@ -231,15 +233,48 @@ export function bootArchiveNavigation() {
       navigation.openWork({ kind: 'wheel', workId: id }, available(nodes.get(id)));
       return;
     }
-    const point = element.closest<HTMLElement>('[data-point-float]');
-    const owner = point?.closest<HTMLElement>('[data-work]');
-    if (point && owner) {
-      if ((e as MouseEvent).metaKey || (e as MouseEvent).ctrlKey) return;
+    const rawPoint = element.closest<HTMLAnchorElement>('[data-point-float]');
+    // Background taps near a Point are valid on touch even though the map
+    // itself is pointer-events:none (the event target is the shell/body).
+    const blockedTarget = !rawPoint && Boolean(element.closest(
+      'a,button,input,textarea,select,summary,label,[role="button"],#point-preview,#archive-wheel,' +
+      '#trial-detail,#trial-audio,#trial-tag,#trial-year,#archive-trial-controls,.trial-drawer,' +
+      '.contact-bar,[data-archive-stop],#site-shell > header,#site-shell > footer',
+    ));
+    if (blockedTarget) return;
+    if ((e as MouseEvent).metaKey || (e as MouseEvent).ctrlKey) return;
+    const mode = pointClickMode(e as MouseEvent);
+    if (mode === 'touch') {
+      // A touch/pen-without-hover click resolves the nearest live Point within
+      // the 44px touch diameter and asks the observation card to decide
+      // between observing and opening Detail (two-step contract).
+      if (isPointTapSuppressed()) return;
+      const preferredId = rawPoint?.closest<HTMLElement>('[data-work]')?.dataset.workId;
+      const hit = resolveNearestLivePoint((e as MouseEvent).clientX, (e as MouseEvent).clientY, {
+        preferredId, preferredAnchor: rawPoint,
+      });
+      const point = hit?.anchor ?? rawPoint;
+      const owner = point?.closest<HTMLElement>('[data-work]');
+      if (!point || !owner) return;
       const id = owner.dataset.workId ?? '';
-      if (!available(owner)) return;
+      if (!id || !available(owner)) return;
       e.preventDefault();
-      navigation.openWork({ kind: 'point', workId: id }, true);
+      window.dispatchEvent(new CustomEvent('archive-point-tap', { detail: { point, workId: id } }));
+      return;
     }
+    if (!rawPoint) return;
+    const owner = rawPoint.closest<HTMLElement>('[data-work]');
+    if (!owner) return;
+    const id = owner.dataset.workId ?? '';
+    if (!available(owner)) return;
+    e.preventDefault();
+    navigation.openWork({ kind: 'point', workId: id }, true);
+  });
+  window.addEventListener('archive-point-details', e => {
+    const id = (e as CustomEvent<{ workId?: string }>).detail?.workId;
+    if (!id) return;
+    const node = nodes.get(id);
+    if (node && available(node)) navigation.openWork({ kind: 'point', workId: id }, true);
   });
   window.addEventListener('archive-wheel-selected', e => {
     const id = (e as CustomEvent<string>).detail;

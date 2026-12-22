@@ -284,9 +284,17 @@ async function exercise(browser, width, height, options = {}) {
       href: point.href, title: point.closest('[data-work]').dataset.tooltipTitle,
       x: point.getBoundingClientRect().x + point.getBoundingClientRect().width / 2,
       y: point.getBoundingClientRect().y + point.getBoundingClientRect().height / 2 }));
-    if (touch) await page.touchscreen.tap(pointData.x, pointData.y);
-    else await page.mouse.click(pointData.x, pointData.y);
-    await page.locator('#trial-detail').waitFor({ state: 'visible' });
+    if (touch) {
+      await page.touchscreen.tap(pointData.x, pointData.y);
+      await page.locator('#point-preview').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#point-preview-title').textContent(), pointData.title);
+      assert.equal(await page.locator('#trial-detail').isVisible(), false, `${label}: first touch tap observes without Detail`);
+      await page.locator('#point-preview [data-preview-details]').tap();
+      await page.locator('#trial-detail').waitFor({ state: 'visible' });
+    } else {
+      await page.mouse.click(pointData.x, pointData.y);
+      await page.locator('#trial-detail').waitFor({ state: 'visible' });
+    }
     assert.equal(await page.locator('#trial-detail').getAttribute('data-work-id'), pointId);
     assert.equal(await page.locator('#trial-detail-title').textContent(), pointData.title);
     assert.equal(await page.locator('#trial-detail-link').getAttribute('href'), pointData.href);

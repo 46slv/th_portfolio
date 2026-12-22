@@ -184,7 +184,7 @@ async function scenario(browser, config) {
     await assertClosed(detail,'detail Escape');
 
     // Continue natively from the Point through card interleave and the last Point.
-    const loop = await tabUntil(a => a.panel === 'tag','full-cycle',240);
+    const loop = await tabUntil(a => a.panel === 'tag','full-cycle',480);
     assert(loop, 'last Point/Card cannot strand focus before the next pass through TAG / YEAR');
     const fullTrace = result.steps.filter(s => s.phase === 'full-cycle');
     assert(fullTrace.some(s => s.preview), 'existing keyboard Card link remains reachable');

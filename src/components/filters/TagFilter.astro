@@ -74,6 +74,7 @@ const { tags } = Astro.props;
         const pressed = button.getAttribute('aria-pressed') === 'true';
         const opacity = pressed && visual.visible ? Math.max(visual.opacity, 0.55) : visual.opacity;
         button.style.transform = `translate(-50%, -50%) translate3d(${visual.x.toFixed(2)}px, ${visual.y.toFixed(2)}px, 0) scale(${visual.scale.toFixed(4)})`;
+        button.style.setProperty('--tag-hit-size', `${(44 / Math.max(0.01, visual.scale)).toFixed(2)}px`);
         button.style.opacity = opacity.toFixed(3);
         button.style.pointerEvents = visual.visible && opacity > 0.05 ? '' : 'none';
         button.style.zIndex = String(Math.round(100 - Math.abs(index - position) * 10));

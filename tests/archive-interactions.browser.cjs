@@ -229,12 +229,20 @@ async function pointAndCard(run) {
   assert(hit.targetable,'Point still owns the sampled hit position');
   if (run.touch) {
     await page.touchscreen.tap(hit.x,hit.y);
+    await page.locator('#point-preview').waitFor({state:'visible'});
+    assert.equal(await page.locator('#point-preview-title').textContent(), data.title);
+    assert.equal(await page.locator('#trial-detail').isVisible(), false, 'first touch tap observes without opening Detail');
+    assert.equal(await selected(page), previous, 'first touch tap keeps the persistent Wheel station');
+    assert.equal(await page.locator('#map-target [data-work].is-provisional').count(), 1, 'first touch tap shows the provisional highlight');
+    await screenshot(run,'touch-observation');
+    await page.touchscreen.tap(hit.x,hit.y);
     await page.locator('#trial-detail').waitFor({state:'visible'});
-    assert.equal(await page.locator('#trial-detail').getAttribute('data-work-id'),data.id);
-    assert.equal(await page.locator('#trial-detail-link').getAttribute('href'),data.href);
+    assert.equal(await page.locator('#trial-detail').getAttribute('data-work-id'), data.id);
+    assert.equal(await page.locator('#trial-detail-link').getAttribute('href'), data.href);
+    assert.equal(await page.locator('#point-preview').isVisible(), false, 'second touch tap replaces the observation with Detail');
     await screenshot(run,'point-detail');
     await page.locator('#trial-detail-close').tap();
-    run.checks.push('native touch Point tap opens matching work detail');
+    run.checks.push('native touch Point tap observes first without committing, second tap on the same Point opens matching work detail');
   } else {
     // Hover itself pauses the floating marker; locator.hover() would wait for
     // that animation to stop before delivering the pointer that stops it.

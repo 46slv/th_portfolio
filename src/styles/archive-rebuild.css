@@ -158,6 +158,18 @@ body.archive-rebuild.trial-has-drawer #trial-ambient { filter:brightness(.65); }
   body.archive-rebuild { --archive-graph-fit:87dvh; }
   body.archive-rebuild .contact-bar { top:auto; bottom:8px; }
 }
+/* Short landscape phones: keep Detail between the top and bottom HUD/dock
+   lanes without covering the Wheel lane, scrolling internally with a hidden bar. */
+@media (orientation:landscape) and (max-height:480px) {
+  body.archive-rebuild #trial-detail {
+    top:78px; transform:none;
+    right:calc(var(--archive-lane) + 4px);
+    width:min(312px, 42vw);
+    max-height:calc(100dvh - 78px - 56px);
+    padding:12px 16px;
+  }
+  body.archive-rebuild #trial-detail-thumbnail { margin:6px 0; }
+}
 @media (prefers-reduced-motion:reduce) {
   body.archive-rebuild #map-lissajous { transition:none!important; }
 }

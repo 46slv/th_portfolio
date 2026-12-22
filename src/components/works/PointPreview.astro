@@ -15,7 +15,10 @@ import HudIcon from '../ui/HudIcon.astro';
     </div>
   </div>
   <p data-preview-tags></p>
-  <a data-preview-link class="line-action" target="_blank" rel="noopener noreferrer"><HudIcon name="open" /><span class="line-action__word">Open work</span></a>
+  <div class="preview-actions">
+    <a data-preview-link class="line-action" target="_blank" rel="noopener noreferrer"><HudIcon name="open" /><span class="line-action__word">Open work</span></a>
+    <button type="button" data-preview-details class="line-action" aria-controls="trial-detail" hidden><span class="line-action__word">Details</span></button>
+  </div>
 </section>
 
 <style>
@@ -81,7 +84,22 @@ import HudIcon from '../ui/HudIcon.astro';
     :global(body.archive-rebuild) #point-preview:not([hidden]) { animation:none; transition:none !important; }
     :global(body.archive-rebuild) #point-preview * { transition:none !important; }
   }
-  #point-preview[hidden], [data-preview-link][hidden] { display:none; }
+  #point-preview[hidden], [data-preview-link][hidden], [data-preview-details][hidden] { display:none; }
+  .preview-actions {
+    display:flex; flex-wrap:wrap; align-items:center; gap:0 16px;
+    min-width:0; max-width:100%;
+  }
+  [data-preview-details] {
+    display:inline-flex; align-items:center; justify-content:center; gap:var(--hud-gap-md, 6px);
+    min-height:var(--hud-tap, 44px); min-width:var(--hud-tap, 44px); max-width:100%;
+    margin:0; padding:0 4px; border:0; background:transparent; cursor:pointer;
+    color:var(--th-accent, #84d9e5); font:11px var(--th-font-mono, ui-monospace, Consolas, monospace);
+    letter-spacing:var(--hud-tracking-wide, .12em); text-transform:uppercase; text-decoration:none;
+  }
+  :global(body.archive-rebuild) [data-preview-details] .line-action__word {
+    text-decoration:underline; text-underline-offset:4px; text-decoration-thickness:var(--hud-stroke-width, 1px);
+  }
+  [data-preview-details]:focus-visible { outline:2px solid var(--th-accent-strong, #9ceaf4); outline-offset:3px; }
   .work-thumbnail { max-width:100%; height:76px; margin-bottom:8px; }
   .work-thumbnail[hidden], .work-thumbnail :global(img[hidden]) { display:none; }
   .work-thumbnail :global(a) { display:block; width:100%; height:100%; cursor:pointer; }
@@ -102,6 +120,7 @@ import HudIcon from '../ui/HudIcon.astro';
   }
   :global(body.archive-rebuild) [data-preview-link] :global(.hud-icon) { opacity:.9; }
   [data-preview-link]:focus-visible { outline:2px solid var(--th-accent-strong, #9ceaf4); outline-offset:3px; }
+  :global(body.archive-rebuild) [data-preview-details] { font-size:var(--hud-type-body); }
   :global(body.archive-rebuild) [data-preview-link] { font-size:var(--hud-type-body); }
   :global(body.archive-rebuild [data-point-float].has-point-preview) { animation-play-state:paused; }
 </style>
@@ -111,7 +130,10 @@ import HudIcon from '../ui/HudIcon.astro';
   import { dispatchArchiveSelection } from '../../lib/archiveSelectionBrowser';
   import { archivePortraitMedia, syncPortraitHudBottom } from '../../lib/archivePortrait';
   import { formatCoordinate } from '../../lib/archiveHud';
+  import { decideTouchPointTap } from '../../lib/pointTouch';
+  import { bindPointTouchInput, isTouchLikePointerEvent, resolveNearestLivePoint, shouldShowDetailsAction } from '../../lib/pointTouchBrowser';
 
+  bindPointTouchInput();
   const card = document.querySelector<HTMLElement>('#point-preview')!;
   const leader = document.querySelector<HTMLElement>('#point-preview-leader');
   const title = card.querySelector<HTMLElement>('h2')!;
@@ -120,16 +142,18 @@ import HudIcon from '../ui/HudIcon.astro';
   const coord = card.querySelector<HTMLElement>('[data-preview-coord]');
   const kind = card.querySelector<HTMLElement>('[data-preview-kind]');
   const link = card.querySelector<HTMLAnchorElement>('[data-preview-link]')!;
+  const details = card.querySelector<HTMLButtonElement>('[data-preview-details]');
   const showThumbnail = workThumbnail(card.querySelector<HTMLElement>('[data-preview-thumbnail]')!);
   const points = Array.from(document.querySelectorAll<HTMLAnchorElement>('#map-target [data-point-float]'));
-  const hoverMedia = matchMedia('(any-hover: hover)');
   const portrait = document.body.classList.contains('archive-rebuild') ? archivePortraitMedia() : null;
+  const compactLandscape = matchMedia('(orientation: landscape) and (max-height: 480px)');
   const pointSelector = '#map-target [data-point-float]';
   const wheelEl = document.getElementById('archive-wheel');
   const wheelIsOpen = () => Boolean(wheelEl && !wheelEl.classList.contains('is-collapsed'));
   let origin: HTMLAnchorElement | null = null;
   let suppressed: HTMLAnchorElement | null = null;
   let wheelPreview = false;
+  let touchArmedId: string | null = null;
   let anchor: DOMRect | null = null;
   let side: 'left' | 'right' | 'above' | 'below' = 'right';
   let mouse = { x: -100, y: -100 };
@@ -180,10 +204,126 @@ import HudIcon from '../ui/HudIcon.astro';
     x >= r.left-pad && x <= r.right+pad && y >= r.top-pad && y <= r.bottom+pad;
   const clearClose = () => { closeTimer?.(); closeTimer = undefined; };
 
+  // Short landscape phones use the desktop half-arc; keep the observation card
+  // clear of the HUD readouts, dock/controls, Wheel box and its own Point.
+  function placeCompactLandscape(viewW: number, viewH: number) {
+    if (!anchor) return;
+    const edge = 8, clearance = 4;
+    const obstacles: Array<{ l: number; t: number; r: number; b: number }> = [];
+    const selectors = [
+      '#hud-corpus', '#hud-mode', '#hud-filter', '#hud-signal', '#hud-selection',
+      '#archive-trial-controls', '[data-archive-stop]', '.contact-bar',
+      '#archive-wheel', '#site-shell > header', '#site-shell > footer',
+    ];
+    for (const selector of selectors) {
+      const el = document.querySelector<HTMLElement>(selector);
+      if (!el) continue;
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) obstacles.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+    }
+    // Do not cover the observed Point either; the second tap / OPEN WORK live there.
+    obstacles.push({ l: anchor.left - 6, t: anchor.top - 6, r: anchor.right + 6, b: anchor.bottom + 6 });
+    const probe = card.cloneNode(true) as HTMLElement;
+    probe.classList.remove('is-caption', 'is-portrait-above');
+    probe.style.cssText = 'position:fixed; left:0; top:0; visibility:hidden; pointer-events:none; max-height:none';
+    document.body.append(probe);
+    const w = probe.offsetWidth;
+    const normalH = probe.offsetHeight;
+    probe.classList.add('is-caption');
+    const captionH = probe.offsetHeight;
+    probe.remove();
+    const path = (x: number, y: number, h: number, pad = clearance) =>
+      obstacles.some(o => x < o.r + pad && x + w > o.l - pad && y < o.b + pad && y + h > o.t - pad);
+    const inside = (x: number, y: number, h: number) => x >= edge && y >= edge && x + w <= viewW - edge && y + h <= viewH - edge;
+    const free = (x: number, y: number, h: number) => inside(x, y, h) && !path(x, y, h);
+    const anchorCx = anchor.left + anchor.width / 2;
+    const anchorCy = anchor.top + anchor.height / 2;
+    const score = (x: number, y: number, h: number) => {
+      const dx = Math.max(x - anchorCx, 0, anchorCx - (x + w));
+      const dy = Math.max(y - anchorCy, 0, anchorCy - (y + h));
+      return Math.hypot(dx, dy) + Math.hypot(x + w / 2 - anchorCx, y + h / 2 - anchorCy) * 0.2;
+    };
+    const bestFree = (h: number) => {
+      const minX = edge, maxX = viewW - edge - w, minY = edge, maxY = viewH - edge - h;
+      if (maxX < minX || maxY < minY) return null;
+      let best: { x: number; y: number; score: number } | null = null;
+      const consider = (x: number, y: number) => {
+        if (!free(x, y, h)) return;
+        const value = score(x, y, h);
+        if (!best || value < best.score) best = { x, y, score: value };
+      };
+      for (let x = minX; x <= maxX + 0.01; x += 16) {
+        for (let y = minY; y <= maxY + 0.01; y += 12) consider(x, y);
+      }
+      const aligns: Array<[number, number]> = [
+        [anchor.right + 10, anchor.top + anchor.height / 2 - h / 2],
+        [anchor.left - 10 - w, anchor.top + anchor.height / 2 - h / 2],
+        [anchor.left + anchor.width / 2 - w / 2, anchor.top - 10 - h],
+        [anchor.left + anchor.width / 2 - w / 2, anchor.bottom + 10],
+      ];
+      for (const [ax, ay] of aligns) {
+        for (let dy = -60; dy <= 60; dy += 12) {
+          consider(Math.max(minX, Math.min(maxX, ax)), Math.max(minY, Math.min(maxY, ay + dy)));
+        }
+      }
+      return best;
+    };
+    let choice: { x: number; y: number; h: number; caption: boolean; clipped: boolean } | null = null;
+    const normal = bestFree(normalH);
+    if (normal) choice = { x: normal.x, y: normal.y, h: normalH, caption: false, clipped: false };
+    if (!choice) {
+      const caption = bestFree(captionH);
+      if (caption) choice = { x: caption.x, y: caption.y, h: captionH, caption: true, clipped: false };
+    }
+    if (!choice) {
+      // Clipped caption: take the roomiest free vertical interval near the Point.
+      let best: { x: number; y: number; h: number; score: number; clipped: boolean } | null = null;
+      for (let x = edge; x <= viewW - edge - w + 0.01; x += 8) {
+        const blockers = obstacles
+          .filter(o => x < o.r + clearance && x + w > o.l - clearance)
+          .map(o => [o.t - clearance, o.b + clearance] as [number, number])
+          .filter(([t, b]) => b > edge && t < viewH - edge)
+          .sort((a, b) => a[0] - b[0]);
+        const intervals: Array<[number, number]> = [];
+        let start = edge;
+        for (const [t, b] of blockers) {
+          if (t > start + 1) intervals.push([start, Math.min(t, viewH - edge)]);
+          start = Math.max(start, b);
+        }
+        if (start < viewH - edge - 1) intervals.push([start, viewH - edge]);
+        for (const [t, b] of intervals) {
+          const room = b - t;
+          if (room < 120) continue;
+          const h = Math.min(captionH, room);
+          const clipped = h < captionH - 0.5;
+          const value = score(x, t, h) - (captionH - h) * 0.5;
+          if (!best || value < best.score) best = { x, y: t, h, score: value, clipped };
+        }
+      }
+      choice = best
+        ? { x: best.x, y: best.y, h: best.h, caption: true, clipped: best.clipped }
+        : { x: edge, y: edge, h: Math.max(120, Math.min(captionH, viewH - edge * 2)), caption: true, clipped: true };
+    }
+    card.classList.toggle('is-caption', choice.caption);
+    card.style.left = `${Math.round(choice.x * 100) / 100}px`;
+    card.style.top = `${Math.round(choice.y * 100) / 100}px`;
+    card.style.maxHeight = choice.clipped ? `${Math.max(80, Math.floor(choice.h))}px` : '';
+    card.style.removeProperty('--point-card-top');
+    placedSize = previewSize();
+    placeLeader();
+  }
+
   function place() {
     if (!origin) return;
     anchor = origin.getBoundingClientRect();
     card.classList.remove('is-portrait-above');
+    if (!portrait?.matches && compactLandscape.matches) {
+      card.style.removeProperty('--point-card-top');
+      placeCompactLandscape(document.documentElement.clientWidth, document.documentElement.clientHeight);
+      return;
+    }
     if (portrait?.matches) {
       card.classList.add('is-caption');
       card.style.left = card.style.top = card.style.maxHeight = '';
@@ -298,12 +438,14 @@ import HudIcon from '../ui/HudIcon.astro';
     const hadObservation = Boolean(point && !wheelPreview);
     origin = null;
     wheelPreview = false;
+    touchArmedId = null;
     anchor = null;
     if (point && document.body.classList.contains('archive-rebuild'))
       dispatchArchiveSelection({ kind: 'preview', workId: null });
     card.hidden = true;
     card.scrollTop = 0;
-    card.classList.remove('is-caption', 'is-portrait-above', 'is-observation', 'is-wheel-card');
+    card.classList.remove('is-caption', 'is-portrait-above', 'is-observation', 'is-wheel-card', 'is-touch');
+    if (details) details.hidden = true;
     card.style.maxHeight = '';
     card.style.removeProperty('--point-card-top');
     placedSize = null;
@@ -322,7 +464,9 @@ import HudIcon from '../ui/HudIcon.astro';
     if (restoreWheel && hadObservation) restoreWheelCard();
   }
 
-  function show(point: HTMLAnchorElement, fromWheel = false) {
+  function show(point: HTMLAnchorElement, options: boolean | { fromWheel?: boolean; fromTouch?: boolean } = {}) {
+    const fromWheel = typeof options === 'boolean' ? options : Boolean(options.fromWheel);
+    const fromTouch = typeof options === 'object' && options !== null ? Boolean(options.fromTouch) : false;
     if (fromWheel) suppressed = null;
     if (point === suppressed || !isLive(point) || document.body.classList.contains('trial-has-drawer') ||
         document.body.classList.contains('is-blurred')) return;
@@ -330,12 +474,20 @@ import HudIcon from '../ui/HudIcon.astro';
       if (fromWheel && !wheelPreview) {
         const data = point.closest<HTMLElement>('[data-work]')?.dataset;
         wheelPreview = true;
-        card.classList.remove('is-observation', 'is-caption');
+        touchArmedId = null;
+        card.classList.remove('is-observation', 'is-caption', 'is-touch');
         card.classList.add('is-wheel-card');
+        if (details) details.hidden = true;
         if (kind) kind.textContent = 'WHEEL CARD';
         point.closest('[data-work]')?.classList.remove('is-provisional');
         announceObservation(false, data?.workId ?? null);
         place();
+      } else if (fromTouch && !wheelPreview) {
+        // Tapping a Point already observed from hover/focus arms the touch
+        // observation without re-rendering the card.
+        touchArmedId = point.closest<HTMLElement>('[data-work]')?.dataset.workId ?? null;
+        card.classList.add('is-observation', 'is-touch');
+        if (details) details.hidden = false;
       }
       clearClose();
       return;
@@ -350,6 +502,10 @@ import HudIcon from '../ui/HudIcon.astro';
     wheelPreview = fromWheel;
     card.classList.toggle('is-observation', !fromWheel);
     card.classList.toggle('is-wheel-card', fromWheel);
+    const showDetails = !fromWheel && shouldShowDetailsAction(fromTouch);
+    card.classList.toggle('is-touch', showDetails);
+    if (details) details.hidden = !showDetails;
+    touchArmedId = fromTouch && !fromWheel ? data.workId ?? null : null;
     if (kind) kind.textContent = fromWheel ? 'WHEEL CARD' : 'OBSERVATION';
     point.classList.add('has-point-preview');
     point.setAttribute('aria-controls',card.id);
@@ -388,7 +544,11 @@ import HudIcon from '../ui/HudIcon.astro';
   }
 
   document.addEventListener('pointermove', e => {
-    if ((e.target as Element).closest('[data-archive-stop]') || e.pointerType !== 'mouse' || !hoverMedia.matches) return;
+    // Actual pointer events decide modality: a mouse/pen hover still observes
+    // on hybrid devices whose primary pointer is coarse, while touch never
+    // produces hover observation.
+    const hoverPointer = e.pointerType === 'mouse' || (e.pointerType === 'pen' && e.buttons === 0);
+    if (!hoverPointer || (e.target as Element).closest('[data-archive-stop]')) return;
     mouse = {x:e.clientX,y:e.clientY};
     const target = (e.target as Element).closest<HTMLAnchorElement>(pointSelector);
     if (target !== suppressed && document.activeElement !== suppressed) suppressed = null;
@@ -402,9 +562,30 @@ import HudIcon from '../ui/HudIcon.astro';
   document.addEventListener('pointerdown', e => {
     const target = e.target as Element;
     if (target.closest('[data-archive-stop]')) return;
-    if (e.pointerType === 'touch') touchUntil = now()+500;
+    if (e.pointerType !== 'mouse') touchUntil = now()+500;
     if (wheelPreview && target instanceof Element && target.closest('#archive-wheel')) return;
-    if (origin && !origin.contains(target) && !card.contains(target)) hide();
+    if (origin && !origin.contains(target) && !card.contains(target)) {
+      const pointAnchor = target.closest('[data-point-float]');
+      const otherLink = Boolean(target.closest('a')) && !pointAnchor;
+      const interactiveOverlay = Boolean(target.closest(
+        'button,input,textarea,select,summary,label,[role="button"],.trial-drawer,' +
+        '#archive-trial-controls,#archive-wheel,[data-archive-stop],.contact-bar,' +
+        '#site-shell > header,#site-shell > footer,#trial-detail,#trial-tag,#trial-year',
+      ));
+      if (isTouchLikePointerEvent(e) && !interactiveOverlay && !otherLink) {
+        // Same 44px-equivalent hit region as the tap itself: tapping inside
+        // the observed Point keeps its observation armed for the second tap.
+        const hit = resolveNearestLivePoint(e.clientX, e.clientY);
+        if (hit?.anchor === origin) return;
+        if (hit) { hide(); return; }
+        // Empty background tap dismisses the observation; a following click
+        // on empty background also collapses the Wheel, so no stale Wheel Card
+        // is restored here.
+        hide();
+        return;
+      }
+      hide();
+    }
   }, true);
   // A real keydown is never a touch tap: clear the touch focus guard so the
   // keyboard observation path works even right after tapping a control.
@@ -419,6 +600,12 @@ import HudIcon from '../ui/HudIcon.astro';
   document.addEventListener('focusout', e => {
     if (!(e.relatedTarget instanceof Element) || !e.relatedTarget.closest('[data-archive-stop]')) queueMicrotask(reconcile);
   });
+  function cardActions() {
+    const actions: HTMLElement[] = [];
+    if (!link.hidden) actions.push(link);
+    if (details && !details.hidden && getComputedStyle(details).display !== 'none') actions.push(details);
+    return actions;
+  }
   document.addEventListener('keydown', e => {
     if (!origin) return;
     if (e.key === 'Escape') {
@@ -427,21 +614,58 @@ import HudIcon from '../ui/HudIcon.astro';
       const point = origin;
       suppressed = point;
       hide(card.contains(document.activeElement));
-    } else if (e.key === 'Tab' && !e.shiftKey && document.activeElement === origin && !link.hidden) {
-      e.preventDefault();
-      link.focus({preventScroll:true});
-      if (card.scrollHeight > card.clientHeight) card.scrollTop = card.scrollHeight - card.clientHeight;
-    } else if (e.key === 'Tab' && document.activeElement === link) {
-      if (e.shiftKey) { e.preventDefault(); origin.focus({preventScroll:true}); return; }
-      const idx = points.indexOf(origin);
-      const next = points.slice(idx+1).find(isLive);
-      if (next) { e.preventDefault(); next.focus({preventScroll:true}); }
+    } else if (e.key === 'Tab') {
+      const active = document.activeElement;
+      const actions = cardActions();
+      const actionIndex = actions.indexOf(active as HTMLElement);
+      if (!e.shiftKey && active === origin) {
+        if (actions.length) {
+          e.preventDefault();
+          actions[0].focus({preventScroll:true});
+          if (card.scrollHeight > card.clientHeight) card.scrollTop = card.scrollHeight - card.clientHeight;
+        } else {
+          const idx = points.indexOf(origin);
+          const next = points.slice(idx+1).find(isLive);
+          if (next) { e.preventDefault(); next.focus({preventScroll:true}); }
+        }
+      } else if (actionIndex >= 0) {
+        if (e.shiftKey) {
+          e.preventDefault();
+          (actionIndex === 0 ? origin : actions[actionIndex-1]).focus({preventScroll:true});
+          return;
+        }
+        const nextAction = actions[actionIndex+1];
+        if (nextAction) { e.preventDefault(); nextAction.focus({preventScroll:true}); return; }
+        const idx = points.indexOf(origin);
+        const next = points.slice(idx+1).find(isLive);
+        if (next) { e.preventDefault(); next.focus({preventScroll:true}); }
+      }
     }
   }, true);
+  window.addEventListener('archive-point-tap', e => {
+    const { point, workId } = (e as CustomEvent<{ point?: HTMLAnchorElement; workId?: string }>).detail ?? {};
+    if (!point || !workId || !points.includes(point)) return;
+    suppressed = null;
+    const decision = decideTouchPointTap(touchArmedId, workId);
+    if (decision.action === 'open') {
+      touchArmedId = null;
+      window.dispatchEvent(new CustomEvent('archive-point-details', { detail: { point, workId } }));
+      return;
+    }
+    show(point, { fromTouch: true });
+    if (origin === point) touchArmedId = decision.armedId;
+  });
+  details?.addEventListener('click', () => {
+    if (!origin || card.classList.contains('is-wheel-card')) return;
+    const workId = origin.closest<HTMLElement>('[data-work]')?.dataset.workId;
+    if (!workId) return;
+    touchArmedId = null;
+    window.dispatchEvent(new CustomEvent('archive-point-details', { detail: { point: origin, workId } }));
+  });
   window.addEventListener('archive-wheel-selected', e => {
     const id = (e as CustomEvent<string>).detail;
     const point = points.find(p => p.closest<HTMLElement>('[data-work]')?.dataset.workId === id);
-    if (point) show(point,true);
+    if (point) show(point, true);
   });
   window.addEventListener('archive-preview-restore-focus', e => {
     const point = (e as CustomEvent<HTMLAnchorElement>).detail;

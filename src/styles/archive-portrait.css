@@ -312,7 +312,8 @@
     color: var(--th-ink-strong);
   }
   body.archive-trial.archive-rebuild #trial-detail-link,
-  body.archive-trial.archive-rebuild #point-preview [data-preview-link] {
+  body.archive-trial.archive-rebuild #point-preview [data-preview-link],
+  body.archive-trial.archive-rebuild #point-preview [data-preview-details] {
     font-family: var(--th-font-sans);
     font-size: 15px;
     font-weight: 400;
@@ -320,6 +321,7 @@
     padding-inline: 4px;
     color: var(--th-accent);
   }
+  body.archive-trial.archive-rebuild #point-preview .preview-actions { gap: 0 14px; }
   body.archive-trial.archive-rebuild #trial-detail-thumbnail {
     margin: 4px 0 0;
     width: min(100%, 256px);
