@@ -34,8 +34,7 @@ body.archive-rebuild {
   --hud-point-active: #edf8fa;
   --hud-ghost: #a9bdc2;
   --hud-meter-track: rgba(134,160,167,.2);
-  --hud-arc-rim: #9fb4ba;
-  --hud-arc-rim-opacity: .36;
+  --hud-tick: #9fb4ba;
   --hud-focus: #67e8ff;
   --hud-sep: rgba(115,135,141,.5);
   --hud-audio-label: #9db8bf;

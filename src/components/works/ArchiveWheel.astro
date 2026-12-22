@@ -30,7 +30,6 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
 
 <section id="archive-wheel" class="archive-wheel is-collapsed" aria-label="Works archive wheel" tabindex={cleanTrial ? -1 : 0} data-centred-trial={String(centredTrial)} data-clean-trial={String(cleanTrial)}>
   {centredTrial && <svg class="archive-wheel__trial-arc" viewBox="0 0 100 200" preserveAspectRatio={cleanTrial ? 'none' : undefined} aria-hidden="true">
-    {cleanTrial && <path class="archive-wheel__arc-rim" d={trialTrack} fill="none" />}
     <path data-trial-track d={trialTrack} fill="none" stroke="transparent" stroke-width="10" />
     {trialTicks.map((tick) => <line x1={tick.x1} y1={tick.y1} x2={tick.x2} y2={tick.y2} opacity={tick.opacity}
       style={tick.blur > .1 ? ('filter:blur(' + tick.blur + 'px)') : undefined} />)}
@@ -421,7 +420,6 @@ const trialTicks = Array.from({ length: 31 }, (_, i) => {
   .archive-wheel[data-centred-trial="true"]::after { display: none; }
   .archive-wheel__trial-arc { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
   .archive-wheel__trial-arc line { stroke:#c2cbcf; stroke-width:1; vector-effect:non-scaling-stroke; }
-  .archive-wheel__arc-rim { display:none; }
   .archive-wheel[data-clean-trial="true"]:not(.is-collapsed) .archive-wheel__trial-arc line { display:none; }
   .archive-wheel__trial-arc [data-trial-track] { pointer-events:stroke; touch-action:none; cursor:grab; }
   .archive-wheel.is-collapsed .archive-wheel__trial-arc {

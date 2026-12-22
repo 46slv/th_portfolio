@@ -369,3 +369,29 @@ Aを最終実装として安定版 `fix/dsh-requirements-20261221` に統合す�
 ### Rollback
 
 `archiveHudBrowser` の archive 分岐を旧 `togglePlayback` 経路へ戻し、`bootWorksMap` の freeze 通知で `#play-pause-btn` を再び `aria-disabled` 対象に含め、`archiveClock.ts` の共有トグルを左下 Stop 専用に戻す。関連テストと仕様/Decision を旧「Stop = 全停止 / Pause = 音声のみ」へ戻す（ただしオーナー指示は統一を正とする）。
+
+## 2026-12-22: Wheel A の半円を囲う可視の髪線リムを撤去する
+
+### Background
+
+オーナー指摘（2026-12-22、Wheel 展開のスクリーンショット添付）: 「この半円の、円を囲う線はいらないかな、なんか境界を意識させてくるものが嫌だ」。HUD A の再設計で意図的に追加した `.archive-wheel__arc-rim` の細い非発光の髪線リムが、半円の境界を可視化していた。
+
+### Decision
+
+- 半円を囲う可視の髪線リム（`.archive-wheel__arc-rim` の SVG `<path>` と CSS / forced-colors 規則）を完全に削除する。開いた状態の放射ラベルは境界線なしで浮かび、折りたたみ時は細いフェードティックのみで可視リムを持たない。
+- 不可視ドラッグ/ホイール用の `[data-trial-track]` ヒットパス（`stroke="transparent"`、stroke-width 22 / モバイル 24）とティック `<line>`、半径・配置・回転/慣性・Prev/Next/Close・放射ラベル・選択強調・アクション行・静止地図・HUD A レイアウトは変更しない。
+- ティック線の色トークンは `--hud-tick` として残し、リム専用で未使用になった `--hud-arc-rim` / `--hud-arc-rim-opacity` は削除する。
+
+### Reason
+
+境界線が半円の輪郭と境界を意識させ、浮遊する放射ラベルという意匠を損ねるため。オーナーがリムの削除を明示した。
+
+### Impact
+
+- 変更: `src/components/works/ArchiveWheel.astro`、`src/styles/archive/wheel-desktop.css`、`src/styles/archive/hud.css`、`tests/archive-wheel-camera.browser.cjs`、`tests/hud-final.browser.cjs`、仕様 `docs/spec/TH_PORTFOLIO_GRAPH_CENTERED_UI_SPEC.md` §10、`.local/REPORT.md`。
+- 非変更: Wheel の寸法、不可視ヒットトラックの幅、放射ラベルの配置/回転、選択スタイル、アクション行、no-zoom/静止地図、portrait ドック、非cleanルート。
+- 回帰: `archive-wheel-camera` と `hud-final` は `arc-rim` の要素/CSS 0・描画される囲いパス 0 を検証し、ラベル・ティック・ヒットトラック・静止地図の既存検証を維持する。
+
+### Rollback
+
+`a7c918a37724737bd4f03652bf6bc327d92e0856` から `.archive-wheel__arc-rim` の path/CSS と旧テスト期待を復元する（ただしオーナー指示はリム撤去を正とする）。

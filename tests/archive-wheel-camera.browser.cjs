@@ -22,8 +22,13 @@ async function measure(page) {
       lissajousTranslate:lissStyle?lissStyle.translate:'none',lissajousScale:lissStyle?lissStyle.scale:'none',
       lissajousTransform:lissStyle?lissStyle.transform:'none',
       ticks:[...document.querySelectorAll('.archive-wheel__trial-arc line')].filter(visible).length,
-      arc:box($('.archive-wheel__trial-arc')),rim:visible($('.archive-wheel__arc-rim')),
-      rimStyle:(() => { const s=getComputedStyle($('.archive-wheel__arc-rim')); return {width:s.strokeWidth, filter:s.filter, opacity:+s.strokeOpacity}; })(),
+      arc:box($('.archive-wheel__trial-arc')),arcDisplay:getComputedStyle($('.archive-wheel__trial-arc')).display,
+      arcRimCount:document.querySelectorAll('.archive-wheel__arc-rim').length,
+      paintedArcs:[...document.querySelectorAll('.archive-wheel__trial-arc path')].filter(p=>{
+        const s=getComputedStyle(p);
+        const m=s.stroke.match(/^rgba?\([^)]*,\s*([\d.]+)\)$/);
+        return s.display!=='none'&&s.visibility!=='hidden'&&s.stroke!=='none'&&s.strokeOpacity!=='0'&&(!m||+m[1]>0);
+      }).length,
       id:$('[data-wheel-work].is-selected')?.dataset.workId,
       mapId:$('#map-target [data-work].is-selected')?.dataset.workId,
       tracks:document.querySelectorAll('[data-trial-track]').length};
@@ -59,15 +64,19 @@ async function exercise(browser,width,height,reducedMotion,stop=false){
     if(stop)await p.locator('[data-archive-stop]').click();
     const toggle=p.locator('[data-wheel-toggle]');const idle=await measure(p);
     if(!phone)assert.ok(idle.ticks>0,'idle wheel has ticks');
+    assert.equal(idle.arcRimCount,0,'no arc-rim SVG path exists');
+    assert.equal(idle.paintedArcs,0,'idle arc paints no enclosing rim path');
+    assert.equal(idle.tracks,1,'invisible trial-track hit path remains');
     await toggle.click(); const samples=[]; for(let i=0;i<8;i++){samples.push(await measure(p));await p.waitForTimeout(42);}
     await p.waitForTimeout(500);const open=await measure(p);
     assert.equal(open.ticks,0,'open wheel has no individual tick marks');
-    if (phone) assert.equal(open.rim,false,'portrait dock hides the desktop arc rim');
+    assert.equal(open.arcRimCount,0,'open wheel has no arc-rim SVG path');
+    assert.equal(open.paintedArcs,0,'open wheel paints no enclosing arc line');
+    assert.equal(open.tracks,1,'invisible trial-track hit path remains');
+    if (phone) assert.equal(open.arcDisplay,'none','portrait dock hides the desktop trial arc');
     else {
-      // Refined HUD wheel: the open desktop arc keeps one thin non-glowing hairline rim.
-      assert.equal(open.rim,true,'open wheel draws its hairline arc rim');
-      assert.ok(open.rimStyle.width==='1px' && open.rimStyle.filter==='none' && open.rimStyle.opacity<=.5,
-        'open arc rim is a single restrained hairline: '+JSON.stringify(open.rimStyle));
+      // Owner 2026-12-22: labels float with no enclosing boundary line.
+      assert.notEqual(open.arcDisplay,'none','open desktop trial arc stays present for ticks/hit track');
     }
     // The existing phone dock hides Contact while open. Do not count a hidden box as motion.
     const fixed=ui=>phone?ui.slice(0,5):ui;

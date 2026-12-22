@@ -689,10 +689,17 @@ function wheelInfo(page) {
     const style = el => getComputedStyle(el);
     const flatten = rules => [...rules].flatMap(rule => rule.cssRules ? flatten(rule.cssRules) : [rule]);
     const allRules = [...document.styleSheets].flatMap(sheet => { try { return flatten(sheet.cssRules); } catch { return []; } });
+    const paintedPath = node => {
+      const s = style(node);
+      const m = s.stroke.match(/^rgba?\([^)]*,\s*([\d.]+)\)$/);
+      return s.display !== 'none' && s.visibility !== 'hidden' && s.stroke !== 'none' && s.strokeOpacity !== '0' && (!m || +m[1] > 0);
+    };
     return {
       arcBox: box(arc), arcDisplay: style(arc).display,
-      rimWidth: style(document.querySelector('.archive-wheel__arc-rim')).strokeWidth,
-      rimOpacity: +style(document.querySelector('.archive-wheel__arc-rim')).strokeOpacity,
+      arcRimCount: document.querySelectorAll('.archive-wheel__arc-rim').length,
+      arcRimRules: allRules.filter(rule => /archive-wheel__arc-rim/.test(rule.selectorText || rule.cssText || '')).length,
+      paintedArcs: [...arc.querySelectorAll('path')].filter(paintedPath).length,
+      trialTracks: arc.querySelectorAll('[data-trial-track]').length,
       tickCount: [...arc.querySelectorAll('line')].filter(line => style(line).display !== 'none').length,
       map: box(document.querySelector('#map-target')), ambient: box(document.querySelector('#trial-ambient')),
       galaxy: box(document.querySelector('#archive-galaxy')),
@@ -725,8 +732,10 @@ async function suiteWheelA(browser, origin) {
     assert.equal(aIdle.wheelShape, null, 'no data-wheel-shape mode switch');
     assert.equal(aIdle.orbitRules, 0, 'no orbit-dial CSS rule ships');
     assert.notEqual(aIdle.arcDisplay, 'none');
-    assert.equal(aIdle.rimWidth, '1px', 'half-arc rim is a single hairline');
-    assert.ok(aIdle.rimOpacity <= .5, 'half-arc rim stays restrained');
+    assert.equal(aIdle.arcRimCount, 0, 'no arc-rim SVG path ships');
+    assert.equal(aIdle.arcRimRules, 0, 'no arc-rim CSS rule ships');
+    assert.equal(aIdle.paintedArcs, 0, 'idle arc paints no enclosing rim path');
+    assert.equal(aIdle.trialTracks, 1, 'invisible drag/wheel trial track remains');
     assert.ok(aIdle.tickCount > 0, 'idle arc has fine ticks');
     await a.page.locator('[data-wheel-toggle]').click();
     await a.page.waitForTimeout(520);
@@ -734,7 +743,10 @@ async function suiteWheelA(browser, origin) {
     assert.equal(aOpen.toggleExpanded, 'true');
     assert.equal(aOpen.bodyExpanded, true);
     assert.ok(aOpen.arcBox[2] > 0 && aOpen.arcBox[2] < 400, 'A keeps the right-edge half-arc radius');
-    assert.equal(aOpen.rimWidth, '1px');
+    assert.equal(aOpen.arcRimCount, 0, 'open wheel has no arc-rim SVG path');
+    assert.equal(aOpen.arcRimRules, 0, 'open wheel has no arc-rim CSS rule');
+    assert.equal(aOpen.paintedArcs, 0, 'open half-arc has no painted enclosing boundary line');
+    assert.equal(aOpen.trialTracks, 1, 'invisible drag/wheel trial track remains');
     assert.equal(aOpen.tickCount, 0, 'open arc has no individual ticks');
     assert.equal(aOpen.mapFilter, 'none', 'Wheel never dims or blurs the map');
     assert.equal(aOpen.ambientFilter, 'none');
@@ -774,7 +786,7 @@ async function suiteWheelA(browser, origin) {
     assert.equal(aClosed.tickCount, aIdle.tickCount, 'closing restores idle ticks');
     assert.deepEqual(a.errors, []);
     aInfo = { idle: aIdle, open: aOpen, labels };
-    console.log('PASS A half-arc Wheel: hairline rim, radial labels, static map/backdrop, no orbit DOM/CSS');
+    console.log('PASS A half-arc Wheel: labels floating with no enclosing rim, radial labels, static map/backdrop, no orbit DOM/CSS');
   } finally { await a.context.close(); }
 
   // ?wheel=orbit is ignored: the rejected B switch must render exactly A.
@@ -789,7 +801,9 @@ async function suiteWheelA(browser, origin) {
     assert.equal(idle.orbitRules, 0, 'no orbit CSS rule is reachable');
     assert.notEqual(idle.arcDisplay, 'none', '?wheel=orbit still renders the A half-arc');
     assert.equal(idle.tickCount, aInfo.idle.tickCount, '?wheel=orbit idle arc matches A');
-    assert.equal(idle.rimWidth, '1px');
+    assert.equal(idle.arcRimCount, 0, '?wheel=orbit paints no arc-rim path');
+    assert.equal(idle.arcRimRules, 0, '?wheel=orbit ships no arc-rim CSS rule');
+    assert.equal(idle.paintedArcs, 0, '?wheel=orbit paints no enclosing rim');
     assert.equal(idle.hud.corpus, aInfo.idle.hud.corpus, '?wheel=orbit shares the A corpus readout');
     assert.equal(idle.hud.filter, aInfo.idle.hud.filter, '?wheel=orbit shares the A filter readout');
     near(idle.map[0], aInfo.idle.map[0], .5, '?wheel=orbit shares the A map box');
@@ -804,6 +818,8 @@ async function suiteWheelA(browser, origin) {
     assert.equal(open.wheelShape, null);
     assert.equal(open.orbitRules, 0);
     assert.notEqual(open.arcDisplay, 'none', '?wheel=orbit opens the A half-arc');
+    assert.equal(open.arcRimCount, 0, '?wheel=orbit open arc has no arc-rim path');
+    assert.equal(open.paintedArcs, 0, '?wheel=orbit open arc paints no enclosing rim');
     assert.equal(open.tickCount, 0, '?wheel=orbit open arc matches A ticks');
     near(open.arcBox[0], aInfo.open.arcBox[0], .5, '?wheel=orbit arc x matches A');
     near(open.arcBox[1], aInfo.open.arcBox[1], .5, '?wheel=orbit arc y matches A');

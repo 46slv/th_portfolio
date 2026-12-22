@@ -5,11 +5,8 @@ body.archive-rebuild {
 }
 
 body.archive-rebuild #archive-wheel .archive-wheel__item { transition:none; }
-body.archive-rebuild #archive-wheel .archive-wheel__arc-rim {
-  display:initial; stroke:var(--hud-arc-rim); stroke-opacity:var(--hud-arc-rim-opacity); stroke-width:var(--hud-stroke-width); vector-effect:non-scaling-stroke;
-}
 body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
-  display:initial; stroke:var(--hud-arc-rim); stroke-width:var(--hud-stroke-width); filter:none!important;
+  display:initial; stroke:var(--hud-tick); stroke-width:var(--hud-stroke-width); filter:none!important;
 }
 
 @media (width > 600px), (orientation:landscape) {
@@ -23,8 +20,7 @@ body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
   }
   body.archive-rebuild #archive-wheel::before { display:none; }
   /* One actual half-circle for both poses, centred on the same right-edge hub.
-     The rim is a single hairline; individual tick marks only show when idle. */
-  body.archive-rebuild #archive-wheel .archive-wheel__arc-rim { display:initial; }
+     No enclosing rim: individual tick marks only show when idle; open labels float. */
   body.archive-rebuild #archive-wheel:not(.is-collapsed) .archive-wheel__trial-arc line:not([data-trial-track]) { display:none; }
   body.archive-rebuild #archive-wheel .archive-wheel__trial-arc {
     inset:50% 0 auto auto; width:var(--archive-wheel-radius); height:calc(2 * var(--archive-wheel-radius));
@@ -107,5 +103,5 @@ body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line {
   body.archive-rebuild #archive-wheel .archive-wheel__title > .line-action__word { -webkit-line-clamp:1; }
 }
 @media (forced-colors:active) {
-  body.archive-rebuild #archive-wheel :is(.archive-wheel__arc-rim, .archive-wheel__trial-arc line) { stroke:CanvasText; }
+  body.archive-rebuild #archive-wheel .archive-wheel__trial-arc line { stroke:CanvasText; }
 }
