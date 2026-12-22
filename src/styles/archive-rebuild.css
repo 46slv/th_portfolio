@@ -175,7 +175,34 @@ body.archive-rebuild.trial-has-drawer #trial-ambient { filter:brightness(.65); }
      with HUD glyphs, keeping the 44px targets and hidden-bar internal scroll. */
   body.archive-rebuild #trial-audio {
     top:78px;
+    padding-top:0;
     max-height:calc(100dvh - 78px - 58px - var(--hud-filter-height, 24px) - 8px);
+  }
+  /* S-4: keep the bottom-left HUD readouts in a compact single-line lane above
+     the fixed Setting trigger even with many selected tags. The tag list
+     ellipsizes visually while its full text stays in the DOM, title, Tag
+     trigger and Tag panel. */
+  body.archive-rebuild #hud-filter { flex-wrap:nowrap; }
+  body.archive-rebuild #hud-filter > * { flex-shrink:0; }
+  body.archive-rebuild #archive-hud #hud-filter [data-hud-tags] {
+    flex:0 1 auto;
+    min-width:0;
+    max-width:100%;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    overflow-wrap:normal;
+  }
+  body.archive-rebuild #hud-filter .hud-empty { display:none; }
+  /* R-1: keep the audio drawer header (Close) reachable while the capped
+     drawer scrolls internally. The panel's top padding moves onto the sticky
+     header so scrolled content never peeks above it. */
+  body.archive-rebuild #trial-audio .trial-audio-heading {
+    position:sticky;
+    top:0;
+    z-index:21;
+    padding-top:16px;
+    background:linear-gradient(180deg, rgba(4,12,16,.99) 0%, rgba(4,12,16,.97) 72%, rgba(4,12,16,.9) 88%, transparent 100%);
   }
 }
 @media (prefers-reduced-motion:reduce) {

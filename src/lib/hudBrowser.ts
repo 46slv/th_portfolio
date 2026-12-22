@@ -109,6 +109,7 @@ export function bootArchiveHud() {
     const year = getYear();
     const summary = filterSummary(allWorks, tags, year);
     setText(tagsEl, summary.tagLabel);
+    if (tagsEl) tagsEl.title = summary.tagLabel;
     setText(yearEl, summary.yearLabel);
     setText(matchesEl, String(summary.matched));
     setText(filterTotalEl, String(summary.total));

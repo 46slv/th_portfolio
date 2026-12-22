@@ -78,7 +78,16 @@ export function bootArchiveNavigation() {
       const header = document.querySelector<HTMLElement>('#site-shell > header');
       const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
       const safeTop = Math.max(margin, Math.ceil(headerBottom + 8));
-      const x = r.right + 12;
+      let x = r.right + 12;
+      if (compactLandscape.matches) {
+        // Short landscape: an active Tag/Year value widens its trigger, so start
+        // the drawer to the right of the widest visible disclosure trigger. This
+        // keeps every trigger's hit region clear of the overlay.
+        for (const button of buttons) {
+          const box = button.getBoundingClientRect();
+          if (box.width > 0 && box.height > 0) x = Math.max(x, box.right + 12);
+        }
+      }
       panel.style.width = `${Math.min(panel.offsetWidth, Math.max(1, lane - x - margin))}px`;
       panel.style.left = `${x}px`;
       if (compactLandscape.matches) {
@@ -169,6 +178,7 @@ export function bootArchiveNavigation() {
           const panel = drawers[name];
           if (panel) panel.hidden = name !== command.active && name !== command.exiting;
         }
+        if (command.active === 'audio' && audioDrawer) audioDrawer.scrollTop = 0;
         for (const b of buttons) b.setAttribute('aria-expanded', String(b.dataset.trialPanel === command.active));
         if (isDisclosure(command.active)) placeDisclosure(command.active);
         document.body.dataset.hudPanel = command.active ?? '';
@@ -304,8 +314,13 @@ export function bootArchiveNavigation() {
       if (!disclosure || !value) continue;
       value.textContent = applied;
       value.hidden = !applied;
-      if (applied) disclosure.setAttribute('aria-label', `${label}: ${applied}`);
-      else disclosure.removeAttribute('aria-label');
+      if (applied) {
+        disclosure.setAttribute('aria-label', `${label}: ${applied}`);
+        disclosure.title = `${label}: ${applied}`;
+      } else {
+        disclosure.removeAttribute('aria-label');
+        disclosure.removeAttribute('title');
+      }
     }
     document.querySelectorAll<HTMLButtonElement>('[data-filter-tag]').forEach(button => {
       const value = button.dataset.filterTag ?? '__all__';

@@ -1253,6 +1253,222 @@ async function suitePortraitCoverage(browser, viewport) {
   }
 }
 
+async function setShortLandscapeTags(page, n) {
+  await page.locator('[data-trial-panel="tag"]').tap();
+  await page.locator('#trial-tag').waitFor({ state: 'visible' });
+  await page.waitForTimeout(60);
+  await page.locator('#trial-tag [data-filter-tag="__all__"]').tap();
+  await page.waitForTimeout(50);
+  if (n > 0) {
+    await page.evaluate(n => { [...document.querySelectorAll('#trial-tag [data-tag-wheel-station]')].slice(0, n).forEach(b => b.click()); }, n);
+    await page.waitForFunction(n => document.querySelectorAll('#trial-tag [data-tag-wheel-station][aria-pressed="true"]').length === n, n);
+    await page.waitForTimeout(90);
+  }
+  await page.locator('#trial-tag .trial-filter-close').tap();
+  await page.locator('#trial-tag').waitFor({ state: 'hidden' });
+  await page.waitForTimeout(100);
+}
+
+async function setShortLandscapeYear(page, year) {
+  await page.locator('[data-trial-panel="year"]').tap();
+  await page.locator('#trial-year').waitFor({ state: 'visible' });
+  await page.waitForTimeout(60);
+  await page.evaluate(year => { document.querySelector(`#trial-year [data-filter-year="${CSS.escape(year)}"]`).click(); }, year);
+  await page.waitForTimeout(100);
+  await page.locator('#trial-year .trial-filter-close').tap();
+  await page.locator('#trial-year').waitFor({ state: 'hidden' });
+  await page.waitForTimeout(100);
+}
+
+// S-3/S-4/R-1 regression at short landscape: with 1 or 8 active tags the audio
+// drawer must start right of the widest visible Tag/Year/Setting trigger so the
+// trigger hit regions stay live; with 1..12 tags the bottom-left HUD readouts
+// must stay in a compact lane clear of the SETTING trigger; the capped audio
+// drawer keeps its header (Close) sticky at max scroll.
+async function suiteShortLandscapeFilters(browser, viewport) {
+  const { width, height } = viewport;
+  const run = await boot(browser, { width, height, touch: true, motion: 'reduce' });
+  const { page, errors, consoleErrors } = run;
+  const ov = (a, b, pad = 0.5) => a && b && a.l < b.r - pad && a.r > b.l + pad && a.t < b.b - pad && a.b > b.t + pad;
+  const label = `${width}x${height}`;
+  try {
+    const geometry = () => page.evaluate(() => {
+      const box = el => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+      const range = el => {
+        if (!el) return null;
+        const g = document.createRange(); g.selectNodeContents(el);
+        const rs = [...g.getClientRects()].filter(r => r.width > 0.5 && r.height > 0.5);
+        if (!rs.length) return null;
+        return { l: Math.min(...rs.map(r => r.left)), t: Math.min(...rs.map(r => r.top)), r: Math.max(...rs.map(r => r.right)), b: Math.max(...rs.map(r => r.bottom)) };
+      };
+      const get = sel => { const el = document.querySelector(sel); if (!el) return null; const s = getComputedStyle(el); if (s.display === 'none' || s.visibility === 'hidden') return null; return { box: box(el), glyph: range(el) }; };
+      const tag = document.querySelector('[data-trial-panel="tag"]');
+      const tagsEl = document.querySelector('#hud-filter [data-hud-tags]');
+      return {
+        filter: get('#hud-filter'), selection: get('#hud-selection'), setting: get('[data-trial-panel="audio"]'),
+        tagTrigger: get('[data-trial-panel="tag"]'), yearTrigger: get('[data-trial-panel="year"]'),
+        tagValueText: tag.querySelector('[data-trial-filter-value]')?.textContent ?? '',
+        tagValueHidden: tag.querySelector('[data-trial-filter-value]')?.hidden ?? true,
+        tagAria: tag.getAttribute('aria-label'), tagTitle: tag.getAttribute('title'),
+        hudTagsText: tagsEl?.textContent ?? '', hudTagsTitle: tagsEl?.title ?? '',
+        filterH: document.querySelector('#hud-filter').getBoundingClientRect().height,
+        pageScrollWidth: document.documentElement.scrollWidth, pageClientWidth: document.documentElement.clientWidth,
+      };
+    });
+
+    // S-4: multi-tag HUD filter/selection vs SETTING trigger (glyph + box).
+    for (const n of [1, 2, 3, 4, 5, 6, 8, 12]) {
+      await setShortLandscapeTags(page, n);
+      const g = await geometry();
+      const expected = await page.evaluate(n => [...document.querySelectorAll('#trial-tag [data-tag-wheel-station]')].slice(0, n).map(b => b.dataset.filterTag).join(' + '), n);
+      for (const [what, part] of [['filter', g.filter], ['selection', g.selection]]) {
+        assert.ok(part, `${label} n=${n}: ${what} visible in short landscape`);
+        assert.equal(ov(part.box, g.setting.box), false, `${label} n=${n}: ${what} box clear of SETTING trigger (${JSON.stringify(part.box)} vs ${JSON.stringify(g.setting.box)})`);
+        assert.equal(ov(part.glyph, g.setting.glyph), false, `${label} n=${n}: ${what} glyphs clear of SETTING trigger glyphs (${JSON.stringify(part.glyph)} vs ${JSON.stringify(g.setting.glyph)})`);
+        assert.equal(ov(part.glyph, g.tagTrigger.box), false, `${label} n=${n}: ${what} glyphs clear of Tag trigger`);
+        assert.equal(ov(part.glyph, g.yearTrigger.box), false, `${label} n=${n}: ${what} glyphs clear of Year trigger`);
+      }
+      assert.ok(g.filterH <= 30, `${label} n=${n}: short-landscape HUD filter stays compact (height ${g.filterH.toFixed(1)})`);
+      assert.ok(g.pageScrollWidth <= g.pageClientWidth, `${label} n=${n}: page has no horizontal overflow`);
+      // Selected tag info is ellipsized visually but never dropped: full list stays
+      // in DOM text/title, the Tag trigger value/title/aria-label and Tag panel.
+      assert.equal(g.hudTagsText, expected, `${label} n=${n}: HUD tag text keeps the full selection`);
+      assert.equal(g.hudTagsTitle, expected, `${label} n=${n}: HUD tag title exposes the full selection`);
+      assert.ok(g.tagAria && g.tagAria.includes(`Tag: ${expected}`), `${label} n=${n}: Tag trigger aria-label keeps all tags`);
+      assert.ok(g.tagTitle && g.tagTitle.includes(`Tag: ${expected}`), `${label} n=${n}: Tag trigger title keeps all tags`);
+      assert.equal(g.tagValueHidden, false, `${label} n=${n}: Tag trigger value visible`);
+      assert.equal(g.tagValueText, expected, `${label} n=${n}: Tag trigger value carries all tags`);
+      if ((width === 667 && n === 4) || (width === 844 && n === 12)) {
+        await shot(run, `${label}-hud-multitag-${n}.png`);
+      }
+    }
+    await setShortLandscapeTags(page, 0);
+
+    const auditAudioWithFilters = async (tagLabel) => {
+      const panel = page.locator('#trial-audio');
+      await panel.waitFor({ state: 'visible' });
+      await page.waitForFunction(() => document.querySelector('#trial-audio').getAnimations().every(a => a.playState === 'finished')).catch(() => {});
+      await page.waitForTimeout(80);
+      const g = await geometry();
+      const audio = await page.evaluate(() => {
+        const el = document.querySelector('#trial-audio'); const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
+        const head = el.querySelector('.trial-audio-heading'); const close = el.querySelector('.trial-audio-close');
+        return {
+          box: { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height },
+          scrollTop: el.scrollTop,
+          scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight,
+          overflowX: s.overflowX, scrollbarWidth: s.scrollbarWidth, webkit: getComputedStyle(el, '::-webkit-scrollbar').display,
+          headingPosition: getComputedStyle(head).position,
+          faders: [...el.querySelectorAll('input[type="range"]')].map(input => { const b = input.getBoundingClientRect(); return { id: input.id, w: b.width, h: b.height }; }),
+        };
+      });
+      const wheelLeft = await page.locator('#archive-wheel').evaluate(el => el.getBoundingClientRect().left);
+      for (const name of ['tagTrigger', 'yearTrigger', 'setting']) {
+        assert.equal(ov(audio.box, g[name].box), false, `${label} ${tagLabel}: audio panel clear of ${name} box (${JSON.stringify(audio.box)} vs ${JSON.stringify(g[name].box)})`);
+        assert.ok(g[name].box.r + 8 <= audio.box.l, `${label} ${tagLabel}: ${name} keeps clearance left of audio panel (${g[name].box.r} vs ${audio.box.l})`);
+      }
+      assert.ok(audio.box.l >= 8 && audio.box.t >= 8 && audio.box.r <= width - 8 && audio.box.b <= height - 8, `${label} ${tagLabel}: audio panel inside viewport margins ${JSON.stringify(audio.box)}`);
+      assert.ok(audio.box.r <= wheelLeft - 4, `${label} ${tagLabel}: audio panel clear of Wheel lane (${audio.box.r} <= ${wheelLeft - 4})`);
+      assert.equal(audio.scrollTop, 0, `${label} ${tagLabel}: reopening audio drawer starts at the top`);
+      assert.ok(audio.scrollWidth <= audio.clientWidth, `${label} ${tagLabel}: audio drawer no horizontal overflow (${audio.scrollWidth}/${audio.clientWidth})`);
+      assert.equal(audio.overflowX, 'hidden');
+      assert.equal(audio.scrollbarWidth, 'none');
+      assert.equal(audio.webkit, 'none');
+      assert.equal(audio.faders.length, 5);
+      for (const fader of audio.faders) assert.ok(fader.w >= 44 && fader.h >= 44, `${label} ${tagLabel}: fader ${fader.id} target ${fader.w.toFixed(1)}x${fader.h.toFixed(1)} >= 44`);
+      // S-4 lane stays clear while the drawer is open too.
+      assert.equal(ov(g.filter.box, g.setting.box), false, `${label} ${tagLabel}: HUD filter box clear of SETTING trigger with audio open`);
+      assert.equal(ov(audio.box, g.filter.box), false, `${label} ${tagLabel}: audio drawer box clear of HUD filter`);
+      // Trigger hit regions stay live under the open drawer: elementFromPoint at
+      // each trigger's centre/right side must land inside that trigger.
+      const hits = await page.evaluate(({ tagLabel }) => {
+        const probe = (sel, fx, dy = 0.5) => {
+          const el = document.querySelector(sel); const r = el.getBoundingClientRect();
+          const x = Math.min(r.left + r.width * fx, r.right - 3), y = r.top + r.height * dy;
+          const hit = document.elementFromPoint(x, y);
+          return { x: +x.toFixed(1), y: +y.toFixed(1), inside: Boolean(hit && hit.closest(sel)), hit: hit ? (hit.id || hit.tagName + '.' + String(hit.className).split(' ')[0]) : null };
+        };
+        return {
+          tagCenter: probe('[data-trial-panel="tag"]', 0.5),
+          tagRight: probe('[data-trial-panel="tag"]', 1, 0.5),
+          yearCenter: probe('[data-trial-panel="year"]', 0.5),
+          yearRight: probe('[data-trial-panel="year"]', 1, 0.5),
+          settingCenter: probe('[data-trial-panel="audio"]', 0.5),
+        };
+      }, { tagLabel });
+      for (const [name, record] of Object.entries(hits)) {
+        assert.equal(record.inside, true, `${label} ${tagLabel}: ${name} hit region live under audio drawer (hit ${record.hit} at ${record.x},${record.y})`);
+      }
+      await shot(run, `${label}-audio-${tagLabel}-top.png`);
+      // R-1: header stays sticky at max internal scroll; Close remains hittable and closes for real.
+      const sticky = await page.evaluate(() => {
+        const el = document.querySelector('#trial-audio');
+        el.scrollTop = el.scrollHeight;
+        const pr = el.getBoundingClientRect();
+        const head = el.querySelector('.trial-audio-heading').getBoundingClientRect();
+        const close = el.querySelector('.trial-audio-close').getBoundingClientRect();
+        const hit = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
+        return { position: getComputedStyle(el.querySelector('.trial-audio-heading')).position, maxTop: el.scrollHeight - el.clientHeight,
+          closeInPanel: close.top >= pr.top - 0.5 && close.bottom <= pr.bottom + 0.5,
+          headInPanel: head.top >= pr.top - 0.5 && head.bottom <= pr.bottom + 0.5,
+          closeHit: Boolean(hit && hit.closest('.trial-audio-close')),
+          close: { x: close.left + close.width / 2, y: close.top + close.height / 2, w: close.width, h: close.height } };
+      });
+      assert.ok(sticky.maxTop > 0, `${label} ${tagLabel}: capped audio drawer scrolls internally`);
+      assert.equal(sticky.position, 'sticky', `${label} ${tagLabel}: audio header is sticky`);
+      assert.ok(sticky.headInPanel && sticky.closeInPanel, `${label} ${tagLabel}: sticky header/Close stays inside panel at max scroll`);
+      assert.equal(sticky.closeHit, true, `${label} ${tagLabel}: Close is hittable at max scroll`);
+      assert.ok(sticky.close.w >= 44 && sticky.close.h >= 44, `${label} ${tagLabel}: sticky Close target ${sticky.close.w.toFixed(1)}x${sticky.close.h.toFixed(1)} >= 44`);
+      await shot(run, `${label}-audio-${tagLabel}-bottom.png`);
+      await page.touchscreen.tap(sticky.close.x, sticky.close.y);
+      await page.locator('#trial-audio').waitFor({ state: 'hidden' });
+      await page.waitForTimeout(100);
+    };
+
+    // S-3 + R-1 with one active tag.
+    await setShortLandscapeTags(page, 1);
+    await page.locator('[data-trial-panel="audio"]').tap();
+    await auditAudioWithFilters('tag1');
+
+    // S-3 + R-1 with eight active tags; then tap the widened Tag trigger's right
+    // side while the drawer is open to prove it is not intercepted.
+    await setShortLandscapeTags(page, 8);
+    await page.locator('[data-trial-panel="audio"]').tap();
+    await page.locator('#trial-audio').waitFor({ state: 'visible' });
+    await page.waitForTimeout(120);
+    await shot(run, `${label}-audio-tag8-top.png`);
+    const tagBox = await page.locator('[data-trial-panel="tag"]').boundingBox();
+    const tagTap = { x: tagBox.x + tagBox.width - 8, y: tagBox.y + tagBox.height / 2 };
+    const tagHit = await page.evaluate(({ x, y }) => {
+      const hit = document.elementFromPoint(x, y);
+      return Boolean(hit && hit.closest('[data-trial-panel="tag"]'));
+    }, tagTap);
+    assert.equal(tagHit, true, `${label} tag8: Tag trigger right side hittable while audio drawer open`);
+    await page.touchscreen.tap(tagTap.x, tagTap.y);
+    await page.locator('#trial-tag').waitFor({ state: 'visible' });
+    await page.locator('#trial-audio').waitFor({ state: 'hidden' });
+    await page.keyboard.press('Escape');
+    await page.locator('#trial-tag').waitFor({ state: 'hidden' });
+    await page.waitForTimeout(100);
+    // Reopen audio with 8 tags for the scroll/Close audit, then reset.
+    await page.locator('[data-trial-panel="audio"]').tap();
+    await auditAudioWithFilters('tag8');
+    await setShortLandscapeTags(page, 0);
+
+    // S-3 with an active Year value trigger.
+    await setShortLandscapeYear(page, '2023');
+    await page.locator('[data-trial-panel="audio"]').tap();
+    await auditAudioWithFilters('year');
+    await setShortLandscapeYear(page, '__all__');
+
+    assert.deepEqual(errors, [], `${label}: no page errors`);
+    assert.deepEqual(consoleErrors, [], `${label}: no console errors`);
+    console.log(`PASS short-landscape filter lane ${label}: 1..12 tag HUD glyphs clear of SETTING trigger, Tag/Year/Setting triggers live with audio drawer, compact filter keeps full tag info, sticky Close at max scroll`);
+  } finally {
+    await run.context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || undefined, headless: true, chromiumSandbox: true,
@@ -1268,6 +1484,9 @@ async function suitePortraitCoverage(browser, viewport) {
     ]) {
       await suiteLayoutsTargets(browser, viewport);
     }
+    for (const viewport of [{ width: 667, height: 375 }, { width: 844, height: 390 }]) {
+      await suiteShortLandscapeFilters(browser, viewport);
+    }
     for (const viewport of [{ width: 320, height: 570 }, { width: 360, height: 800 }, { width: 390, height: 844 }]) {
       await suitePortraitCoverage(browser, viewport);
     }
@@ -1276,7 +1495,7 @@ async function suitePortraitCoverage(browser, viewport) {
     }
     await suiteFreezeTouch(browser);
     await suiteDesktopAndHybrid(browser);
-    console.log('PASS mobile-touch: all touch/layout/target/coverage/hybrid/freeze checks');
+    console.log('PASS mobile-touch: all touch/layout/target/coverage/filter-lane/hybrid/freeze checks');
   } finally {
     await browser.close();
   }
