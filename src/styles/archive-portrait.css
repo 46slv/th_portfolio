@@ -172,16 +172,38 @@
     border-radius: 0;
     box-shadow: none;
     color: var(--th-ink);
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: auto;
+    scrollbar-width: none;
     scroll-padding-block: 52px 8px;
+    overflow-wrap: anywhere;
+    min-width: 0;
   }
   body.archive-trial.archive-rebuild #trial-audio::-webkit-scrollbar,
-  body.archive-trial.archive-rebuild #trial-detail::-webkit-scrollbar { display: block; }
+  body.archive-trial.archive-rebuild #trial-detail::-webkit-scrollbar,
+  body.archive-trial.archive-rebuild #point-preview::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  body.archive-trial.archive-rebuild #trial-detail-meta,
+  body.archive-trial.archive-rebuild #trial-detail-title,
+  body.archive-trial.archive-rebuild #trial-detail-tags,
+  body.archive-trial.archive-rebuild #trial-detail-link { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   body.archive-trial.archive-rebuild .trial-filter:not([hidden]) {
     left:var(--th-left); right:var(--th-right); top:var(--th-panel-safe-top); width:auto;
   }
+  body.archive-trial.archive-rebuild .trial-filter--tag:not([hidden]) {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-rows:44px 52px;
+    align-items:center;
+    column-gap:6px;
+    row-gap:2px;
+    padding:2px 8px 2px 6px;
+  }
+  body.archive-trial.archive-rebuild .trial-filter--tag .trial-filter-cap { grid-area:1 / 1; }
+  body.archive-trial.archive-rebuild .trial-filter--tag .tag-filter { display:contents; }
+  body.archive-trial.archive-rebuild .trial-filter--tag .tag-filter__all { grid-area:1 / 2; justify-self:start; }
+  body.archive-trial.archive-rebuild .trial-filter--tag .trial-filter-close { grid-area:1 / 3; justify-self:end; }
+  body.archive-trial.archive-rebuild .trial-filter--tag .tag-wheel { grid-area:2 / 1 / 3 / 4; width:100%; height:52px; }
   body.archive-trial.archive-rebuild #trial-audio {
     top: var(--th-panel-safe-top);
     max-height: calc(100dvh - var(--th-panel-safe-top) - var(--th-card-bottom));

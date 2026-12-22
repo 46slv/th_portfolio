@@ -122,13 +122,24 @@ assert.equal(url.hostname, '127.0.0.1');
     await page.locator('[data-wheel-toggle]').click();
     await page.locator('[data-trial-panel="tag"]').click();
     await page.waitForTimeout(180);
-    const drawerPoint=await page.locator('#trial-tag').evaluate(el=>{
+    const drawerPoints=await page.evaluate(()=>{
+      const el=document.querySelector('#trial-tag');
       const r=el.getBoundingClientRect();
-      return {x:Math.floor(r.x+r.width/2),y:Math.floor(r.y+r.height/2)};
+      const wheel=el.querySelector('[data-tag-wheel-viewport]').getBoundingClientRect();
+      return {
+        chrome:{x:Math.floor(r.x+2),y:Math.floor(r.y+r.height/2)},
+        wheel:{x:Math.floor(wheel.x+wheel.width/2),y:Math.floor(wheel.y+wheel.height/2)},
+        center:el.querySelector('.tag-wheel__station.is-center')?.dataset.filterTag,
+      };
     });
-    assert(!(await send(drawerPoint)).prevented,'portrait filter retains its native wheel default');
+    assert(!(await send(drawerPoints.chrome)).prevented,'portrait filter chrome retains its native wheel default');
     assert(await page.locator('#archive-wheel').evaluate(el=>el.inert),'the portrait dock cannot steal drawer hits');
-    console.log('trusted Chrome: passive side-rail gaps, continuous travel, arc and control/zoom/closed/drawer gates');
+    const tagWheelPacket=await send(drawerPoints.wheel,100);
+    assert(tagWheelPacket.prevented,'the tag wheel consumes wheel input for its own rotation (never page scroll)');
+    await page.waitForTimeout(320);
+    assert.notEqual(await page.locator('.tag-wheel__station.is-center').getAttribute('data-filter-tag'),drawerPoints.center,
+      'the tag wheel rotates from a real wheel packet over the portrait drawer');
+    console.log('trusted Chrome: passive side-rail gaps, continuous travel, arc and control/zoom/closed/drawer/tag-wheel gates');
     await context.close();
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

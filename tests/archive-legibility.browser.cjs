@@ -2,6 +2,7 @@
 // source ../evidence/env.sh; NODE_OPTIONS="--require=$EV/mock-sheet.cjs" npm run build;
 // node tests/archive-legibility.browser.cjs (CHROME_PATH + PLAYWRIGHT_CORE).
 const assert = require('node:assert/strict');
+const { activateTag } = require('./tag-wheel-helpers.cjs');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -51,7 +52,7 @@ const dist = path.resolve('dist');
             box:el.getBoundingClientRect().toJSON()};
         });
         assert(filter.font>=12 && +filter.opacity===1);
-        await page.locator('[data-filter-tag="arranged"]').click();
+        await activateTag(page,'arranged');
         assert.equal(await page.locator('[data-filter-tag="arranged"]').getAttribute('aria-pressed'),'true');
         await page.locator('[data-filter-tag="arranged"]').focus();
         assert.equal(await page.locator('[data-filter-tag="arranged"] .line-action__word').evaluate(el=>getComputedStyle(el).textDecorationLine),'underline');

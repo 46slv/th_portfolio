@@ -47,9 +47,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
             <AudioHud preview />
           </section>
           <DrawerTrigger class="trial-disclosure line-action" data-trial-panel="tag" controls="trial-tag"><HudIcon name="tag" /><span class="line-action__word">Tag</span><span class="trial-filter-value" data-trial-filter-value aria-hidden="true" hidden></span></DrawerTrigger>
-          <section id="trial-tag" class="trial-drawer trial-filter" aria-label="Tag filter" hidden>
+          <section id="trial-tag" class="trial-drawer trial-filter trial-filter--tag" aria-label="Tag filter" hidden>
             <span class="trial-filter-cap" aria-hidden="true">Multi · OR</span>
-            <div class="trial-filter-options" data-filter-options><TagFilter tags={allTags} /></div>
+            <TagFilter tags={allTags} />
             <button type="button" class="trial-filter-close line-action" aria-label="Close Tag filter"><HudIcon name="close" /><span class="line-action__word">Close</span></button>
           </section>
           <DrawerTrigger class="trial-disclosure line-action" data-trial-panel="year" controls="trial-year"><HudIcon name="year" /><span class="line-action__word">Year</span><span class="trial-filter-value" data-trial-filter-value aria-hidden="true" hidden></span></DrawerTrigger>

@@ -70,19 +70,8 @@ export function applyWorkFilters() {
     if (pressed) btn.classList.add('border-cyan-500', 'text-cyan-400');
   });
 
-  // Keep the first active option visible in the horizontal filter strip, so a
-  // newly selected tag/year is never left scrolled out of its own panel.
-  document.querySelectorAll<HTMLElement>('[data-filter-options]').forEach((options) => {
-    const pressed = options.querySelector<HTMLElement>(
-      '[aria-pressed="true"]:not([data-filter-tag="__all__"]):not([data-filter-year="__all__"])',
-    );
-    if (!pressed) return;
-    const strip = options.getBoundingClientRect();
-    if (!strip.width) return;
-    const item = pressed.getBoundingClientRect();
-    if (item.left < strip.left + 4) options.scrollLeft -= strip.left + 4 - item.left;
-    else if (item.right > strip.right - 4) options.scrollLeft += item.right - strip.right + 4;
-  });
+  // The Tag selector is a rotary wheel now: it keeps its station offset while
+  // open and never scrolls a horizontal list. Pressed markers follow aria-pressed.
 
   const matched: string[] = [];
   document.querySelectorAll<HTMLElement>('[data-work]').forEach((el) => {

@@ -1,6 +1,7 @@
 // Focused /archive-rebuild/ regression; no deploy dependency or external work navigation.
 // TH_PREVIEW_URL, CHROME_PATH, PLAYWRIGHT_CORE; optional TH_WHEEL_EVIDENCE_DIR under .local/.
 const assert = require('node:assert/strict');
+const { activateTag } = require('./tag-wheel-helpers.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -133,10 +134,10 @@ async function formerCollision(page, title, touch) {
   await page.locator('[data-wheel-toggle]').focus();
   await page.keyboard.press('Escape');
 }
-async function filters(page) {
+async function filters(page, touch) {
   await page.locator('[data-trial-panel="tag"]').click();
   const tag=await page.locator('[data-filter-tag]:not([data-filter-tag="__all__"])').first().getAttribute('data-filter-tag');
-  await page.locator(`[data-filter-tag=${JSON.stringify(tag)}]`).click();
+  await activateTag(page, tag, touch);
   const year=await page.locator('#map-target [data-work]:not(.is-inactive)').first().getAttribute('data-year');
   await page.locator('[data-trial-panel="year"]').click();
   await page.locator(`[data-filter-year="${year}"]`).click();
@@ -314,7 +315,7 @@ async function launchers(page, touch) {
           if(await toggle.getAttribute('aria-expanded')==='false') await toggle.click();
         }
       }
-      await filters(page);
+      await filters(page, touch);
       assert.deepEqual(errors,[]);
       console.log(`${name}: ${geometry.pointSamples} Point samples, 0 Wheel occlusions; ${geometry.pointOnPointSamples} overlapping-Point samples retained; keyboard, drag/swipe, filters, undimmed Graph`);
       await page.close();

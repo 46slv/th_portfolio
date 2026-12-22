@@ -1,5 +1,6 @@
 // Real Chrome input and frame reads on the local rebuild; sandbox remains enabled.
 const assert = require('node:assert/strict');
+const { activateTag } = require('./tag-wheel-helpers.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const evidence = process.env.TH_WHEEL_EVIDENCE_DIR;
@@ -130,7 +131,7 @@ async function shortFilter(page) {
   });
   assert(filter, 'one real three-work Tag/Year intersection');
   await page.locator('[data-trial-panel="tag"]').click();
-  await page.locator('[data-filter-tag='+JSON.stringify(filter[0])+']').click();
+  await activateTag(page, filter[0], false);
   await page.locator('[data-trial-panel="year"]').click();
   await page.locator('[data-filter-year='+JSON.stringify(filter[1])+']').click();
   await page.keyboard.press('Escape');

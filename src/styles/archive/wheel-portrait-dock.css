@@ -87,11 +87,21 @@
     height: auto;
     border-top: 1px solid var(--th-rule-soft);
     touch-action: pan-y pinch-zoom;
+    overflow-x: clip;
+    overflow-y: visible;
+    min-width: 0;
+    max-width: 100%;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__rail::-webkit-scrollbar,
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__item::-webkit-scrollbar { display: none; width: 0; height: 0; }
   body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__item:not(.is-selected) { display: none; }
   body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__item.is-selected {
     inset: 0;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     min-height: 44px;
     grid-template-columns: max-content minmax(0, 1fr) max-content;
     grid-template-areas: 'title title title' 'year artist details';
@@ -100,6 +110,10 @@
     padding: 2px 12px;
     color: var(--th-ink);
     touch-action: pan-y pinch-zoom;
+    overflow-x: clip;
+    overflow-y: visible;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
   body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__title {
     font-family: var(--th-font-sans);

@@ -21,10 +21,15 @@ import HudIcon from '../ui/HudIcon.astro';
 <style>
   #point-preview {
     position:fixed; z-index:69; width:min(224px,calc(100vw - 24px));
-    max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain;
+    max-width:calc(100vw - 24px);
+    max-height:calc(100dvh - 24px);
+    overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain;
+    scrollbar-width:none; -ms-overflow-style:none;
+    overflow-wrap:anywhere; min-width:0;
     padding:13px 15px 8px; background:#0a1013; border:1px solid #35494f;
     box-shadow:0 12px 28px #0008; color:#e1edf0;
   }
+  #point-preview::-webkit-scrollbar { display:none; width:0; height:0; }
   :global(body.archive-rebuild) #point-preview {
     border:0; border-radius:0; box-shadow:none;
     background:radial-gradient(ellipse 52% 52% at 40% 50%, var(--hud-field-preview) 0%, var(--hud-field-preview-mid) 48%, transparent 100%);
@@ -39,15 +44,19 @@ import HudIcon from '../ui/HudIcon.astro';
     padding:10px 18px 8px 16px;
   }
   .preview-instrument {
-    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 8px;
+    min-width:0; max-width:100%;
     padding:0 0 6px; margin:0 0 6px;
     border-bottom:var(--hud-rule-width, 1px) solid var(--th-rule, rgba(134,160,167,.24));
     color:var(--th-muted, #899da3); font-family:var(--th-font-mono, ui-monospace, Consolas, monospace); font-size:var(--hud-type-label, 9px);
     letter-spacing:.14em; line-height:1; text-transform:uppercase;
   }
-  .preview-instrument__kind { display:inline-flex; align-items:center; gap:5px; color:var(--th-text, #a8bbc0); }
+  .preview-instrument__kind { display:inline-flex; align-items:center; gap:5px; min-width:0; color:var(--th-text, #a8bbc0); }
   .preview-instrument__kind :global(.hud-icon) { color:var(--th-accent, #84d9e5); }
-  .preview-instrument__coord { white-space:nowrap; color:var(--th-quiet, #73878d); font-variant-numeric:tabular-nums; }
+  .preview-instrument__coord { max-width:100%; min-width:0; white-space:nowrap; color:var(--th-quiet, #73878d); font-variant-numeric:tabular-nums; }
+  .caption-lead { min-width:0; max-width:100%; }
+  .caption-lead__text { min-width:0; }
+  [data-preview-meta], [data-preview-tags], #point-preview-title { max-width:100%; min-width:0; overflow-wrap:anywhere; }
   :global(body.archive-rebuild) #point-preview.is-caption .preview-instrument { padding-bottom:4px; margin-bottom:4px; }
   #point-preview-leader {
     position:fixed; z-index:68; left:0; top:0; height:var(--hud-rule-width, 1px); width:0; pointer-events:none;
@@ -73,7 +82,7 @@ import HudIcon from '../ui/HudIcon.astro';
     :global(body.archive-rebuild) #point-preview * { transition:none !important; }
   }
   #point-preview[hidden], [data-preview-link][hidden] { display:none; }
-  .work-thumbnail { height:76px; margin-bottom:8px; }
+  .work-thumbnail { max-width:100%; height:76px; margin-bottom:8px; }
   .work-thumbnail[hidden], .work-thumbnail :global(img[hidden]) { display:none; }
   .work-thumbnail :global(a) { display:block; width:100%; height:100%; cursor:pointer; }
   :global(body.archive-rebuild) .work-thumbnail :global(a:hover),
@@ -84,8 +93,9 @@ import HudIcon from '../ui/HudIcon.astro';
   :global(body.archive-rebuild) p { color:var(--th-text); font-size:var(--hud-type-body); }
   :global(body.archive-rebuild) #point-preview [data-preview-tags] { font-family:var(--th-font-mono); font-size:var(--hud-type-body); letter-spacing:.01em; color:var(--th-muted); }
   [data-preview-link] {
-    display:inline-flex; min-height:var(--hud-tap, 44px); align-items:center; gap:var(--hud-gap-md, 6px); color:var(--th-accent, #84d9e5);
+    display:inline-flex; max-width:100%; min-width:0; flex-wrap:wrap; min-height:var(--hud-tap, 44px); align-items:center; gap:var(--hud-gap-md, 6px); color:var(--th-accent, #84d9e5);
     text-decoration:underline; text-underline-offset:3px; font:11px var(--th-font-mono, ui-monospace, Consolas, monospace);
+    overflow-wrap:anywhere;
   }
   :global(body.archive-rebuild) [data-preview-link] .line-action__word {
     text-transform:uppercase; letter-spacing:var(--hud-tracking-wide); font-family:var(--th-font-mono); font-size:var(--hud-type-control);

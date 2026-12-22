@@ -1,4 +1,6 @@
 ---
+import '../../styles/tag-wheel.css';
+
 interface Props {
   tags: string[];
 }
@@ -6,9 +8,311 @@ interface Props {
 const { tags } = Astro.props;
 ---
 
-<div class="flex flex-wrap gap-2 text-[10px]">
-  <button type="button" data-filter-tag="__all__" aria-pressed="true" class="line-action px-2 py-1 border border-zinc-700 hover:text-cyan-400 transition-all uppercase"><span class="line-action__word">All Tags</span></button>
-  {tags.map((tag) => (
-    <button type="button" data-filter-tag={tag} aria-pressed="false" class="line-action px-2 py-1 border border-zinc-800 hover:text-cyan-400 transition-all uppercase"><span class="line-action__word">{tag}</span></button>
-  ))}
+<div class="tag-filter" data-tag-filter data-filter-options>
+  <button type="button" data-filter-tag="__all__" aria-pressed="true" class="line-action tag-filter__all"><span class="line-action__word">All Tags</span><span class="tag-wheel__mark" aria-hidden="true"></span></button>
+  <div class="tag-wheel" data-tag-wheel role="group" aria-label="Tags, horizontal rotary selector" aria-roledescription="rotary selector" aria-describedby="tag-wheel-instructions">
+    <span class="tag-wheel__caret" aria-hidden="true"></span>
+    <div class="tag-wheel__viewport" data-tag-wheel-viewport>
+      <div class="tag-wheel__track" data-tag-wheel-track>
+        {tags.map((tag, index) => (
+          <button type="button" data-filter-tag={tag} data-tag-wheel-station={index} aria-pressed="false" tabindex={index === 0 ? 0 : -1} class="line-action tag-wheel__station"><span class="line-action__word">{tag}</span><span class="tag-wheel__mark" aria-hidden="true"></span></button>
+        ))}
+      </div>
+    </div>
+    <span class="tag-wheel__instructions" id="tag-wheel-instructions">Horizontal rotary tag selector. Drag, scroll, or use Left and Right arrows to rotate. Enter or Space toggles the centered tag; Home and End jump to the ends.</span>
+  </div>
 </div>
+
+<script>
+  import { clampTagIndex, clampTagPosition, snapTagIndex, tagStationVisual, tagWheelSpacing } from '../../lib/tagWheel';
+
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  document.querySelectorAll<HTMLElement>('[data-tag-filter]').forEach((root) => {
+    const wheel = root.querySelector<HTMLElement>('[data-tag-wheel]');
+    const viewport = root.querySelector<HTMLElement>('[data-tag-wheel-viewport]');
+    const stations = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tag-wheel-station]'));
+    if (!wheel || !viewport || !stations.length) return;
+    const count = stations.length;
+    const panel = root.closest<HTMLElement>('#trial-tag, .trial-drawer, [hidden]');
+
+    let activeIndex = 0;
+    let position = 0;
+    let spacing = tagWheelSpacing(0);
+    let frame = 0;
+    let animationToken = 0;
+    let suppressClick = false;
+    let suppressTimer: number | undefined;
+    let wheelAccum = 0;
+    let drag: {
+      pointerId: number;
+      startX: number;
+      startPosition: number;
+      lastX: number;
+      lastMove: number;
+      velocity: number;
+      dragging: boolean;
+      fromWheel: boolean;
+    } | null = null;
+
+    const reduced = () => motionQuery.matches;
+    const stationIndex = (el: Element) => stations.indexOf(el as HTMLButtonElement);
+    const initialIndex = () => {
+      const pressed = stations.findIndex(button => button.getAttribute('aria-pressed') === 'true');
+      return pressed >= 0 ? pressed : 0;
+    };
+    const syncTabindex = () => {
+      stations.forEach((button, index) => { button.tabIndex = index === activeIndex ? 0 : -1; });
+    };
+
+    function render(next = position) {
+      position = clampTagPosition(next, count);
+      spacing = tagWheelSpacing(viewport!.clientWidth);
+      const nearest = Math.round(position);
+      stations.forEach((button, index) => {
+        const visual = tagStationVisual(index - position, spacing);
+        const pressed = button.getAttribute('aria-pressed') === 'true';
+        const opacity = pressed && visual.visible ? Math.max(visual.opacity, 0.55) : visual.opacity;
+        button.style.transform = `translate(-50%, -50%) translate3d(${visual.x.toFixed(2)}px, ${visual.y.toFixed(2)}px, 0) scale(${visual.scale.toFixed(4)})`;
+        button.style.opacity = opacity.toFixed(3);
+        button.style.pointerEvents = visual.visible && opacity > 0.05 ? '' : 'none';
+        button.style.zIndex = String(Math.round(100 - Math.abs(index - position) * 10));
+        button.classList.toggle('is-center', index === nearest);
+        button.dataset.wheelOffset = (index - position).toFixed(3);
+      });
+    }
+
+    function cancelAnimation() {
+      animationToken += 1;
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+    }
+
+    function animateTo(index: number, animate = true) {
+      const target = clampTagIndex(index, count);
+      activeIndex = target;
+      syncTabindex();
+      cancelAnimation();
+      if (!animate || reduced()) {
+        render(target);
+        return;
+      }
+      const token = animationToken;
+      const from = position;
+      const delta = target - from;
+      if (Math.abs(delta) < 0.001) {
+        render(target);
+        return;
+      }
+      const duration = Math.min(260, 140 + Math.abs(delta) * 45);
+      const started = performance.now();
+      const step = (now: number) => {
+        if (token !== animationToken) return;
+        const t = Math.min(1, (now - started) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        render(from + delta * eased);
+        if (t < 1) frame = requestAnimationFrame(step);
+        else {
+          frame = 0;
+          render(target);
+        }
+      };
+      frame = requestAnimationFrame(step);
+    }
+
+    function setActive(index: number, options: { animate?: boolean; focus?: boolean } = {}) {
+      const target = clampTagIndex(index, count);
+      animateTo(target, options.animate ?? true);
+      if (options.focus || (wheel.contains(document.activeElement) && document.activeElement !== stations[target])) {
+        stations[target]?.focus({ preventScroll: true });
+      }
+    }
+
+    function removeDragListeners() {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+    }
+
+    function releasePointer(pointerId: number) {
+      try {
+        if (viewport!.hasPointerCapture(pointerId)) viewport!.releasePointerCapture(pointerId);
+      } catch { /* pointer capture can already be gone */ }
+    }
+
+    function finishDrag(event: PointerEvent | null, canceled = false) {
+      if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+      const current = drag;
+      drag = null;
+      removeDragListeners();
+      wheel.classList.remove('is-dragging');
+      if (event) releasePointer(current.pointerId);
+      if (!current.dragging) {
+        if (canceled) render(clampTagPosition(position, count));
+        return;
+      }
+      clearTimeout(suppressTimer);
+      suppressTimer = window.setTimeout(() => {
+        suppressClick = false;
+        suppressTimer = undefined;
+      }, 0);
+      if (performance.now() - current.lastMove > 110) current.velocity = 0;
+      const isReduced = reduced();
+      const projection = canceled || isReduced ? 0 : current.velocity * 90;
+      const target = snapTagIndex(position, count, projection);
+      if (current.fromWheel || wheel.contains(document.activeElement)) {
+        setActive(target, { animate: !isReduced, focus: true });
+      } else {
+        setActive(target, { animate: !isReduced, focus: false });
+      }
+    }
+
+    function onPointerMove(event: PointerEvent) {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const dx = event.clientX - drag.startX;
+      if (!drag.dragging) {
+        if (Math.abs(dx) < 6) return;
+        drag.dragging = true;
+        suppressClick = true;
+        wheel.classList.add('is-dragging');
+        cancelAnimation();
+        try { viewport!.setPointerCapture(event.pointerId); } catch { /* optional capture */ }
+      }
+      const now = performance.now();
+      const dt = Math.max(1, now - drag.lastMove);
+      const velocity = -(event.clientX - drag.lastX) / dt / Math.max(1, spacing);
+      drag.velocity = drag.velocity * 0.7 + velocity * 0.3;
+      drag.lastX = event.clientX;
+      drag.lastMove = now;
+      render(clampTagPosition(drag.startPosition - dx / Math.max(1, spacing), count));
+      event.preventDefault();
+    }
+
+    function onPointerUp(event: PointerEvent) {
+      finishDrag(event, false);
+    }
+
+    function onPointerCancel(event: PointerEvent) {
+      finishDrag(event, true);
+    }
+
+    viewport.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (drag) return;
+      clearTimeout(suppressTimer);
+      suppressClick = false;
+      cancelAnimation();
+      drag = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startPosition: position,
+        lastX: event.clientX,
+        lastMove: performance.now(),
+        velocity: 0,
+        dragging: false,
+        fromWheel: wheel.contains(document.activeElement) || Boolean((event.target as Element).closest('[data-tag-wheel-station]')),
+      };
+      window.addEventListener('pointermove', onPointerMove, { passive: false });
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerCancel);
+    });
+
+    // Pointer drags must never leak a tag toggle from the click that follows.
+    root.addEventListener('click', (event) => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      clearTimeout(suppressTimer);
+      suppressTimer = undefined;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+
+    root.addEventListener('click', (event) => {
+      const target = event.target as Element;
+      const button = target.closest<HTMLButtonElement>('[data-filter-tag]');
+      if (!button || !root.contains(button)) return;
+      if (button.dataset.filterTag === '__all__') {
+        setActive(0, { animate: false });
+        return;
+      }
+      if (!button.hasAttribute('data-tag-wheel-station')) return;
+      const index = stationIndex(button);
+      if (index >= 0) setActive(index, { animate: !reduced() });
+    });
+
+    viewport.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      const raw = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (!raw || !Number.isFinite(raw)) return;
+      const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? (viewport.clientHeight || 300) : 1;
+      wheelAccum = Math.max(-119, Math.min(119, wheelAccum + raw * multiplier));
+      if (Math.abs(wheelAccum) < 60) return;
+      const direction = Math.sign(wheelAccum);
+      wheelAccum -= direction * 60;
+      wheelAccum = Math.max(-59, Math.min(59, wheelAccum));
+      setActive(activeIndex + direction, { animate: !reduced(), focus: false });
+    }, { passive: false });
+
+    root.addEventListener('keydown', (event) => {
+      if (!wheel.contains(event.target as Node) || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setActive(activeIndex - 1, { animate: !reduced(), focus: true });
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setActive(activeIndex + 1, { animate: !reduced(), focus: true });
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        setActive(0, { animate: !reduced(), focus: true });
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        setActive(count - 1, { animate: !reduced(), focus: true });
+      }
+    });
+
+    root.addEventListener('pointerdown', (event) => {
+      if ((event.target as Element).closest('[data-tag-wheel-viewport]')) return;
+      // Reset press cancels any in-flight spin, but keeps its own native click.
+      cancelAnimation();
+    });
+
+    window.addEventListener('work-filters-applied', () => render(position));
+
+    const observer = new ResizeObserver(() => {
+      if (!viewport.clientWidth) return;
+      render(position);
+    });
+    observer.observe(viewport);
+
+    const resetForOpen = () => {
+      cancelAnimation();
+      wheelAccum = 0;
+      activeIndex = initialIndex();
+      position = activeIndex;
+      syncTabindex();
+      render(position);
+    };
+
+    syncTabindex();
+    render(position);
+    if (panel) {
+      if (!panel.hidden) resetForOpen();
+      new MutationObserver(() => {
+        if (panel.hidden) {
+          cancelAnimation();
+          wheelAccum = 0;
+        } else {
+          resetForOpen();
+        }
+      }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+    }
+    motionQuery.addEventListener?.('change', (event) => {
+      if (!event.matches) return;
+      cancelAnimation();
+      position = activeIndex;
+      render(position);
+    });
+  });
+</script>

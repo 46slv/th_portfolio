@@ -52,9 +52,28 @@ async function launch() {
         assert(await hit(trigger(kind)),'active launcher remains separately clickable');
         assert(await hit(page.locator('[data-archive-stop]')),'Stop keeps its physical hit lane');
         if(kind!=='audio') {
-          const option=target.locator(`[data-filter-${kind}]`).last();
-          await option.scrollIntoViewIfNeeded();
-          assert(await hit(option),'native horizontal scroll exposes the final choice');
+          if (kind === 'tag') {
+            const center = target.locator('.tag-wheel__station.is-center');
+            assert(await hit(center), 'center tag station is a direct hit target');
+            await center.focus();
+            await page.keyboard.press('End');
+            await page.waitForFunction(() => {
+              const center = document.querySelector('.tag-wheel__station.is-center');
+              return center?.dataset.filterTag === 'strings_arr' && Math.abs(Number(center.dataset.wheelOffset || '1')) < .02;
+            });
+            const option=target.locator('[data-filter-tag]').last();
+            assert(await hit(option), 'rotating the Tag wheel to its end centers and exposes the final choice');
+            const noOverflow = await target.evaluate(el => ({
+              panel: el.scrollWidth <= el.clientWidth,
+              wheel: el.querySelector('[data-tag-wheel-viewport]').scrollWidth <= el.querySelector('[data-tag-wheel-viewport]').clientWidth,
+              scrollbar: getComputedStyle(el.querySelector('[data-tag-wheel-viewport]')).scrollbarWidth,
+            }));
+            assert.deepEqual(noOverflow, { panel: true, wheel: true, scrollbar: 'none' }, 'Tag wheel has no horizontal overflow or native scrollbar');
+          } else {
+            const option=target.locator(`[data-filter-${kind}]`).last();
+            await option.scrollIntoViewIfNeeded();
+            assert(await hit(option),'the final Year choice is directly selectable without a scrollbar');
+          }
         }
         await page.keyboard.press('Escape');
         assert(await trigger(kind).evaluate(el=>el===document.activeElement));

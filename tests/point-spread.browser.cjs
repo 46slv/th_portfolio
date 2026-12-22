@@ -1,6 +1,7 @@
 // Rebuild-only geometry regression against the previous shell and coordinate gutters.
 // Run with TH_PREVIEW_URL, CHROME_PATH, PLAYWRIGHT_CORE and a loopback dev server.
 const assert = require('node:assert/strict');
+const { activateTag } = require('./tag-wheel-helpers.cjs');
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const url = process.env.TH_PREVIEW_URL || 'http://127.0.0.1:4279/archive-rebuild/';
 const sizes = [[320,570],[390,650],[430,932],[600,900],[760,900],[761,900],[1098,1249],[1440,900],[1920,1080]];
@@ -72,7 +73,7 @@ const sizes = [[320,570],[390,650],[430,932],[600,900],[760,900],[761,900],[1098
       if(width===761) assert.ok(Math.abs(m.plane.width-nearBreakpoint.plane.width)<20,'no abrupt breakpoint size jump');
       // Neither opening a drawer nor filtering may translate or resize the plane.
       await page.locator('[data-trial-panel="tag"]').click();
-      await page.locator('[data-filter-tag="arranged"]').click();
+      await activateTag(page, 'arranged');
       const after = await measure();
       assert.deepEqual(after.plane,m.plane);
       assert.deepEqual(after.points.map(p=>[p.id,p.left,p.bottom]),m.points.map(p=>[p.id,p.left,p.bottom]));

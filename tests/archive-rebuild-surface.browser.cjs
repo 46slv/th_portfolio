@@ -53,7 +53,25 @@ const server = http.createServer((req, res) => {
       const tag = await options('tag').locator('[data-filter-tag]').last().getAttribute('data-filter-tag');
       const year = await options('year').locator('[data-filter-year]').nth(1).getAttribute('data-filter-year');
       await disclosure('tag').click();
-      assert(await options('tag').locator('[data-filter-options]').evaluate(el=>el.scrollWidth>el.clientWidth));
+      const tagWheel = await options('tag').evaluate(el => {
+        const wheel = el.querySelector('[data-tag-wheel]');
+        const viewport = el.querySelector('[data-tag-wheel-viewport]');
+        const center = el.querySelector('.tag-wheel__station.is-center');
+        return {
+          wheel: Boolean(wheel), center: center?.dataset.filterTag,
+          panelOverflow: el.querySelector('[data-filter-options]').scrollWidth <= el.querySelector('[data-filter-options]').clientWidth,
+          wheelOverflow: wheel.scrollWidth <= wheel.clientWidth && viewport.scrollWidth <= viewport.clientWidth,
+          scrollbar: getComputedStyle(viewport).overflowX,
+          stations: el.querySelectorAll('[data-tag-wheel-station]').length,
+          tabStops: [...el.querySelectorAll('[data-filter-tag]')].filter(b => b.tabIndex === 0).map(b => b.dataset.filterTag),
+        };
+      });
+      const firstStation = await options('tag').locator('[data-tag-wheel-station]').first().getAttribute('data-filter-tag');
+      assert.deepEqual(tagWheel, { wheel: true, center: firstStation, panelOverflow: true, wheelOverflow: true,
+        scrollbar: 'clip', stations: 12, tabStops: ['__all__', firstStation] });
+      await options('tag').locator('.tag-wheel__station.is-center').focus();
+      await page.keyboard.press('End');
+      assert.equal(await options('tag').locator('.tag-wheel__station.is-center').getAttribute('data-filter-tag'), 'strings_arr');
       assert(await options('year').isHidden());
       await choose('tag', tag).click();
       await disclosure('year').click();

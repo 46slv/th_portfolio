@@ -395,3 +395,36 @@ Aを最終実装として安定版 `fix/dsh-requirements-20261221` に統合す�
 ### Rollback
 
 `a7c918a37724737bd4f03652bf6bc327d92e0856` から `.archive-wheel__arc-rim` の path/CSS と旧テスト期待を復元する（ただしオーナー指示はリム撤去を正とする）。
+
+## 2026-12-22: DEV-29 カードのネイティブスクロールバーを廃止し、Tagセレクタを横方向ロータリー・ホイールへ再設計する
+
+### Background
+
+オーナー指摘（2026-12-22、スクリーンショット3枚）:
+1. Point observation card の下端に出る白いネイティブ横スクロールバー（拡大図添付）: 「これでるの嫌だ。カードにはこういうのはいらない。」
+2. 開いた Tag フィルターバーのネイティブ横スクロールバー: 「タグの [image] これも、もっと、いいUIにできない？横のロータリーホイール的なのとか。」
+
+実測では `#point-preview` の flex 計器行（`OBSERVATION` と座標）が 224px カードの内容幅 189px を超えて `scrollWidth 228 > clientWidth 223` となり、`overflow:auto` と portrait の `scrollbar-width:auto` / `::-webkit-scrollbar{display:block}` が Windows ネイティブバーを出していた。Tag バーは `.trial-filter-options` の `overflow-x:auto` と 979px の max-content 行を横スクロールさせていた。
+
+### Decision
+
+- **カード:** `#point-preview`（observation / caption / Wheel Card）、`#trial-detail`、`#trial-audio`、portrait Wheel dock の rail / selected station を `overflow-x: hidden/clip` にし、`scrollbar-width:none` と `::-webkit-scrollbar{display:none}` でネイティブバーを隠す。タイトル・meta・tags・link は `min-width:0; max-width:100%; overflow-wrap:anywhere` と flex-wrap/grid shrink で折返し、内容がカード幅を越えないようにする。縦スクロールが必要な短い画面では touch / wheel / keyboard のスクロール機能を残す（バーは非表示）。observation card のタイトル・tags・`OPEN WORK`、Detail の全文、Wheel Card の全文をすべて維持する。portrait の above/below 配置と 320/390/1097/1440 のカード開閉を回帰化する。
+- **Tag selector:** `TagFilter.astro` の横スクロール行を、`ALL TAGS` リセット＋ `MULTI · OR` キャプション＋ Close を保った **横方向ロータリー・ホイール** に置き換える。12 タグは `data-filter-tag` を保持する実ボタン station とし、中央が最大・最明、隣接 station は scale / opacity / 浅い弧で奥へ退き、文字は upright のまま。中央には小さな cyan tick のみ（囲いリング・枠・ピル・境界線なし）。選択タグは cyan underline + 小ドット marker を永続表示し、off-center でも識別可能。両端はフェード＋clip し、パネル・viewport・ページに横スクロールやネイティブバーを出さない。
+- **Interaction:** pointer drag/swipe で station スナップ回転（drag 後の click を抑止、page は横スクロールしない）、ホイール/トラックパッドで回転し page scroll を preventDefault、可視 station の click/tap は既存 `filterStore` / `mapInteractions` の OR multi-select をそのまま発火してパネルを開いたままにする（隣接 station は中央へ寄る）。`ALL TAGS` は全解除して先頭 station に戻る。キーボードは roving tabindex（中央 station のみ Tab stop）で ArrowLeft/Right、Home/End、Enter/Space、Tab 離脱、Escape/Close、可視 focus を提供し、group label と aria-pressed を保持する。開いたときは選択済みの先頭タグ、なければ先頭タグを中央に置き、開いている間は offset を保持、閉じたら次回リセットする。Reduced Motion は慣性・アニメーションなしで即時スナップする。
+- **Panel:** 既存のフィルター lane に収め、320/390/1097/1440 でサイズが跳ねず Year / Tag trigger に重ならない。portrait は 1行目に cap + ALL TAGS + Close、2行目に全幅ホイールの2段構成。Year は `.trial-filter-options` の横スクロールを廃止し、幅が足りないときは折返す（ネイティブバーなし）。
+- **非変更:** HUD A の5 readout、Tag OR × Year AND、ghost/empty 状態、`TAG ... · matched/total`、既存イベント `work-filters-applied`、既存の Stop/Pause 統一、Wheel A、静的マップ、hover 観測、rim 撤去。
+
+### Reason
+
+ネイティブの白いスクロールバーは HUD A の細線計器デザインから浮き、オーナーがカードから除去を明示した。Tag 行は横スクロールのリストでは HUD 計器として弱く、オーナーが横方向ロータリー・ホイールを希望したため。既存の選択ロジック・イベント・状態を保持したまま表示と入力だけを置き換えることで、回帰範囲を最小にできる。
+
+### Impact
+
+- 変更: `src/components/filters/TagFilter.astro`、`src/lib/tagWheel.ts`（新規）、`src/styles/tag-wheel.css`（新規）、`src/styles/archive/hud.css`、`src/styles/archive-portrait.css`、`src/styles/archive/wheel-portrait-dock.css`、`src/components/works/PointPreview.astro`、`src/pages/archive-rebuild.astro`、`src/lib/filterStore.ts`（横スクロール追従を削除）。
+- テスト: 新規 `tests/tag-wheel.browser.cjs`、`tests/card-scrollbars.browser.cjs`、`tests/tag-wheel.test.mjs`、共通実入力ヘルパー `tests/tag-wheel-helpers.cjs`。旧横スクロール前提のテスト（`archive-keyboard`、`archive-rebuild-surface`、`archive-panel-origin`、`archive-legibility`、`acceptance-fixes`、`archive-interactions`、`hud-final`、`overlap-access`、`point-spread`、`wheel-motion`、`wheel-point`）は、タグ操作をホイール回転＋中央ボタン操作へ更新し、アサーションは弱めていない。
+- ドキュメント: 本仕様 §7 / §8.1 / §9 / §10.2、`docs/agent/EDITING-JA.md`、`docs/agent/TH_IMPLEMENTATION_INDEX.md`、`.local/REPORT.md` §14。
+- 証拠: `.local/card-tag-polish/`（before/after カード、Tag wheel 4 viewport + motion、検証ログ）。
+
+### Rollback
+
+`TagFilter.astro` / `tag-wheel.css` / `tagWheel.ts` のホイール実装を旧横スクロール行へ戻し、`hud.css` の `.trial-filter-options` と `archive-portrait.css` の `scrollbar-width:auto` / webkit 表示規則、`PointPreview.astro` の `overflow:auto` を復元する（ただしオーナー指示は scrollbar 除去とロータリー・ホイールを正とする）。

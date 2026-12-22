@@ -1,6 +1,7 @@
 // Real-data fallback for overlapped Points; no synthetic records or external navigation.
 // TH_PREVIEW_URL, CHROME_PATH, PLAYWRIGHT_CORE; optional TH_OVERLAP_EVIDENCE_DIR under .local/.
 const assert = require('node:assert/strict');
+const { activateTag } = require('./tag-wheel-helpers.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -116,7 +117,7 @@ async function filter(page, touch, year) {
   const trigger=page.locator(`[data-trial-panel="${year?'year':'tag'}"]`);
   await activate(trigger);
   if(year) await activate(page.locator('[data-filter-year="2022"]'));
-  else await activate(page.locator('[data-filter-tag="arranged"]'));
+  else await activateTag(page, 'arranged', touch);
   const sets=await page.evaluate(()=>({
     map:[...document.querySelectorAll('#map-target [data-work]:not(.is-inactive)')].map(n=>n.dataset.workId).sort(),
     wheel:[...document.querySelectorAll('[data-wheel-work]:not(.is-hidden)')].map(n=>n.dataset.workId).sort(),

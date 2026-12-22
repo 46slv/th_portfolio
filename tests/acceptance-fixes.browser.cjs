@@ -1,6 +1,7 @@
 // Task acceptance regression for the 2026-12 DSH review fixes on /archive-rebuild/.
 // Real Chrome input only. TH_PREVIEW_URL, CHROME_PATH, PLAYWRIGHT_CORE optional.
 const assert = require('node:assert/strict');
+const { activateTag } = require('./tag-wheel-helpers.cjs');
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const url = new URL(process.env.TH_PREVIEW_URL || 'http://127.0.0.1:4281/archive-rebuild/');
 assert(['127.0.0.1', 'localhost'].includes(url.hostname), 'local preview only');
@@ -98,7 +99,8 @@ async function visiblePoint(page) {
 async function chooseFilter(page, touch, kind, value) {
   const trigger = page.locator(`[data-trial-panel="${kind}"]`);
   if (await trigger.getAttribute('aria-expanded') === 'false') await press(trigger, touch);
-  await press(page.locator(`[data-filter-${kind}=${JSON.stringify(value)}]`), touch);
+  if (kind === 'tag') await activateTag(page, value, touch);
+  else await press(page.locator(`[data-filter-${kind}=${JSON.stringify(value)}]`), touch);
   await page.waitForTimeout(120);
 }
 

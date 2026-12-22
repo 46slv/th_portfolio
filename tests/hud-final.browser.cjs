@@ -3,6 +3,7 @@
 // Real Chrome input against an ephemeral loopback server only.
 // Run after `npm run build` with PLAYWRIGHT_CORE and CHROME_PATH set.
 const assert = require('node:assert/strict');
+const { activateTag } = require('./tag-wheel-helpers.cjs');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -99,6 +100,11 @@ async function worksFromDom(page) {
 }
 
 async function activate(page, selector, touch) {
+  const tag = selector.match(/^\[data-filter-tag=(?:"([^"]+)"|'([^']+)')\]$/);
+  if (tag) {
+    await activateTag(page, tag[1] ?? tag[2], touch);
+    return;
+  }
   const locator = page.locator(selector).first();
   if (touch) await locator.tap(); else await locator.click();
 }
@@ -1039,17 +1045,21 @@ async function suiteResponsive(browser, origin) {
     const tagB = tags.find(tag => tag !== tagA && works.some(w => w.tags.includes(tag) && !w.tags.includes(tagA)));
     assert.ok(tagA && tagB);
     await page.locator('[data-trial-panel="tag"]').tap();
-    await page.locator(`[data-filter-tag="${tagA}"]`).tap();
-    await page.locator(`[data-filter-tag="${tagB}"]`).tap();
+    await activate(page, `[data-filter-tag="${tagA}"]`, true);
+    await activate(page, `[data-filter-tag="${tagB}"]`, true);
     await page.waitForTimeout(250);
     const strip = await page.evaluate(tag => {
-      const options = document.querySelector('#trial-tag [data-filter-options]');
-      const pressed = options.querySelector(`[data-filter-tag="${tag}"]`);
-      const o = options.getBoundingClientRect(), p = pressed.getBoundingClientRect();
-      return { visible: p.left >= o.left - 1 && p.right <= o.right + 1, pressed: pressed.getAttribute('aria-pressed') };
+      const wheel = document.querySelector('[data-tag-wheel-viewport]');
+      const pressed = document.querySelector(`#trial-tag [data-filter-tag="${tag}"]`);
+      const o = wheel.getBoundingClientRect(), p = pressed.getBoundingClientRect();
+      return { visible: p.left >= o.left - 1 && p.right <= o.right + 1, pressed: pressed.getAttribute('aria-pressed'),
+        center: document.querySelector('.tag-wheel__station.is-center')?.dataset.filterTag,
+        overflow: wheel.scrollWidth <= wheel.clientWidth };
     }, tagA);
     assert.equal(strip.pressed, 'true');
-    assert.equal(strip.visible, true, '320 tag strip scrolls the active tag into view');
+    assert.equal(strip.center, tagB);
+    assert.equal(strip.overflow, true, '320 tag wheel has no horizontal overflow');
+    assert.equal(strip.visible, true, '320 tag wheel keeps the selected tag visible next to the centered station');
     await page.locator('[data-filter-tag="__all__"]').tap();
     await page.keyboard.press('Escape');
     await page.locator('#trial-tag').waitFor({ state: 'hidden' });
@@ -1057,7 +1067,7 @@ async function suiteResponsive(browser, origin) {
     const tagZero = tags.find(tag => works.some(w => w.year === '2021' && !w.tags.includes(tag)));
     assert.ok(tagZero);
     await page.locator('[data-trial-panel="tag"]').tap();
-    await page.locator(`[data-filter-tag="${tagZero}"]`).tap();
+    await activate(page, `[data-filter-tag="${tagZero}"]`, true);
     await page.locator('[data-trial-panel="year"]').tap();
     await page.locator('[data-filter-year="2021"]').tap();
     await page.waitForTimeout(350);
@@ -1193,7 +1203,7 @@ async function suitePortraitOverlap(browser, origin) {
       }
       assert.ok(zero, `${width}: real empty filter pair`);
       await page.locator('[data-trial-panel="tag"]').tap();
-      await page.locator(`[data-filter-tag="${zero.tag}"]`).tap();
+      await activate(page, `[data-filter-tag="${zero.tag}"]`, true);
       await page.locator('[data-trial-panel="year"]').tap();
       await page.locator(`[data-filter-year="${zero.year}"]`).tap();
       await page.waitForTimeout(350);
@@ -1534,8 +1544,6 @@ async function suiteTagReadoutOverlap(browser, origin) {
         assert.equal(next.length, target - pressed.length, `${width}: enough unpressed tags for ${target}`);
         let expected = pressed.length;
         for (const tag of next) {
-          const button = page.locator(`[data-filter-tag="${tag}"]`);
-          await button.scrollIntoViewIfNeeded();
           await activate(page, `[data-filter-tag="${tag}"]`, touch);
           expected += 1;
           await page.waitForFunction(count => document.querySelectorAll('[data-filter-tag][aria-pressed="true"]:not([data-filter-tag="__all__"])').length === count,

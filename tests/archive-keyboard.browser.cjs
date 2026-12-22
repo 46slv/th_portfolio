@@ -115,13 +115,17 @@ async function scenario(browser, config) {
     assert.equal(await tagTrigger.getAttribute('aria-expanded'), 'true');
     assert.deepEqual(await pressed(), ['All Tags','All Years']);
     assert.equal((await key('Tab','filter-first')).tag, '__all__');
+    const station = await key('Tab','filter-station');
+    assert.equal(station.tag, 'V/R Converters');
     const option = async (kind, value, phase) => {
       const found = await tabUntil(a => a[kind] === value,phase,70);
       assert(found, `${kind} ${value} unreachable by forward Tab`);
       const state = await key('Space',phase);
       assert.equal(state[kind], value, 'activating filter must retain focus');
     };
-    await option('tag','commercial','choose-tag');
+    for (let index = 0; index < 3; index++) await key('ArrowRight','choose-tag-rotate');
+    const chosenTag = await key('Space','choose-tag');
+    assert.equal(chosenTag.tag, 'commercial');
     assert.deepEqual(await pressed(), ['commercial','All Years']);
     await exit('tag',tag);
     assert.equal((await key('Tab','to-year')).panel,'year');

@@ -1,6 +1,7 @@
 // Local /archive-rebuild/ only. Real Chromium input; no dispatchEvent or fake audio.
 // CHROME_PATH, PLAYWRIGHT_CORE, TH_PREVIEW_URL; optional TH_BROWSER_EVIDENCE_DIR.
 const assert = require('node:assert/strict');
+const { activateTag } = require('./tag-wheel-helpers.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -358,7 +359,8 @@ async function filters(run) {
   const set = async (kind,value) => {
     const trigger=page.locator(`[data-trial-panel="${kind}"]`);
     if(await trigger.getAttribute('aria-expanded')==='false') await activate(run,trigger);
-    await activate(run,page.locator(`[data-filter-${kind}=${JSON.stringify(value)}]`));
+    if(kind==='tag') await activateTag(page,value,run.touch);
+    else await activate(run,page.locator(`[data-filter-${kind}=${JSON.stringify(value)}]`));
   };
   const verify = async (tag,year) => {
     const expected=works.filter(w=>(!tag||w.tags.includes(tag))&&(!year||w.year===year)).map(w=>w.id).sort();
