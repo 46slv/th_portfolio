@@ -20,6 +20,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install dependencies for regression tests
+        run: npm ci
       - name: Run regression tests
         run: npm test
       - name: Install, build, and upload with Astro
