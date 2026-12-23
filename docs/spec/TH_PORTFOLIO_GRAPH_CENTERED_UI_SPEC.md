@@ -1,7 +1,7 @@
 # TH Portfolio — Graph-Centered UI Specification vNext
 
 Status: **CURRENT CANONICAL UI / LAYOUT SPEC**
-Updated: 2026-12-22 — `/archive-rebuild/` HUD direction A (right-edge half-arc Wheel with live readouts), no-hover two-step touch Point contract, 44px touch targets/hit areas, Tag horizontal rotary wheel, unified archive freeze, card scrollbar removal, Wheel rim removal; pure-overlay Wheel that never moves or zooms the Graph/backdrop; Wheel input, Point spread and line buttons.
+Updated: 2026-12-23 — public root `/` now renders the HUD A page directly (shared `src/layouts/ArchiveHudPage.astro`), `/archive-rebuild/` is an identical alias, and `/archive-trial/` remains legacy. Earlier 2026-12-22 pass: HUD direction A (right-edge half-arc Wheel with live readouts), no-hover two-step touch Point contract, 44px touch targets/hit areas, Tag horizontal rotary wheel, unified archive freeze, card scrollbar removal, Wheel rim removal; pure-overlay Wheel that never moves or zooms the Graph/backdrop; Wheel input, Point spread and line buttons.
 Scope: visual hierarchy, graph geometry, overlays, Audio UI, filters, Archive Wheel, work detail, and audio visualization.
 
 Start with the [requirements and decision history](TH_PORTFOLIO_UI_REQUIREMENTS_HISTORY.md). The current review candidate is the right-centre half-arc Wheel in §10; v8/v9 remain earlier references, not the current geometry.
@@ -32,6 +32,8 @@ In particular, conflicting layout/visual instructions in these documents are leg
 - previous near-point Card layout when it conflicts with the drawer model below
 
 Non-conflicting technical facts may still be reused.
+
+**Route policy (2026-12-23):** the public root `/` (served at `/th_portfolio/` under the GitHub Pages / Cloudflare base) renders the HUD A page directly with no URL redirect. `/archive-rebuild/` serves the same shared page (`src/layouts/ArchiveHudPage.astro`) as an identical alias for existing links and tests. `/archive-trial/` remains the legacy page (including its audio-only Pause/Resume). All HUD A statements in this specification that name `/archive-rebuild/` apply equally to `/`.
 
 ---
 
@@ -472,7 +474,7 @@ Do not use a large high-contrast rectangular Play/Pause button as the visual cen
 
 Controls should use thin scales, ticks, numeric/state readouts, and compact interaction geometry.
 
-**Touch targets (2026-12-22 DEV-29):** on touch-capable/coarse pointers every control keeps at least a 44px touch target where applicable: Setting/Tag/Year launchers, Stop/Resume square, audio Play/Pause/Retry and Close, audio faders (44px hit height even in short landscape), Year/filter options and the observation/Detail `OPEN WORK` / `DETAILS` actions. The visible instrument remains thin; hit height may exceed the drawn track/rule. The legacy `/` and `/archive-trial/` routes keep their existing audio/UI behavior (including `/archive-trial/` audio-only Pause) and load the shared TagFilter without page/console errors.
+**Touch targets (2026-12-22 DEV-29):** on touch-capable/coarse pointers every control keeps at least a 44px touch target where applicable: Setting/Tag/Year launchers, Stop/Resume square, audio Play/Pause/Retry and Close, audio faders (44px hit height even in short landscape), Year/filter options and the observation/Detail `OPEN WORK` / `DETAILS` actions. The visible instrument remains thin; hit height may exceed the drawn track/rule. The public root `/` and `/archive-rebuild/` both render the HUD A page (root keeps the clean `/` URL; `/archive-rebuild/` is an alias). Legacy `/archive-trial/` keeps its existing audio/UI behavior (audio-only Pause). All three load the shared TagFilter without page/console errors.
 
 ---
 

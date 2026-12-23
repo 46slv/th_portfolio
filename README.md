@@ -24,16 +24,26 @@ npm run build
 npm run preview -- --host 127.0.0.1
 ```
 
+## Routes
+
+- **公開ルート `/`**（Pages の base 配下では `/th_portfolio/`）: 現行の HUD A ページを直接表示（URL リダイレクトなし）。
+- **`/archive-rebuild/`**: 同じ HUD A ページのエイリアス（既存リンク・テスト用に同一内容を配信）。
+- **`/archive-trial/`**: 旧レガシー版（音声のみの Pause/Resume を維持）。
+
+`/` と `/archive-rebuild/` は `src/layouts/ArchiveHudPage.astro` の単一ページを共有し、`src/pages/index.astro` と `src/pages/archive-rebuild.astro` はその薄いラッパーです。
+
 ## Main Features
 
-- Tag・Yearフィルター
+- HUD A の常設 readout（corpus / filter / selection / signal / mode）
+- Tag・Yearフィルター（Tag は横方向ロータリー・ホイール）
 - 二次元座標上のWorks Map
 - 共有Tooltipとホバー時サムネイル読み込み
-- 作品選択と同期するArchive Wheel
+- 作品選択と同期するArchive Wheel（右端の半円アーク A）
 - BGM、音量、再生速度、Distortion、Delay、Reverb
 - 実音声へ連動するHUD波形、音量メーター、Works Mapリサージュ
+- 統一アーカイブフリーズ（左下 Stop と Setting Pause が同一状態）
 - `prefers-reduced-motion` 対応
-- マウス、タッチ、キーボード操作
+- マウス、タッチ（二段階観測/Detail）、キーボード操作
 
 ## Project Structure
 
@@ -49,8 +59,13 @@ src/
     startup/
     works/
   data/
+  layouts/
+    ArchiveHudPage.astro   # HUD A page shared by `/` and `/archive-rebuild/`
   lib/
   pages/
+    index.astro            # public root: HUD A
+    archive-rebuild.astro  # alias: same HUD A page
+    archive-trial.astro    # legacy page
   styles/
 public/
   SITE_th.mp3
@@ -81,8 +96,10 @@ public/
 The Pages build step sets `ASTRO_BASE_PATH=/th_portfolio/`. Audio, generated
 scripts/styles, and favicons use that base. Local development and ordinary
 `npm run build` keep the root base `/`; set `ASTRO_BASE_PATH` explicitly when
-building for a subpath. Failed audio startup leaves the site usable and changes
-the playback button to **Retry Transmission**. A new button activation retries;
-filter changes and returning to the tab do not.
+building for a subpath. Under the base, the public root `/th_portfolio/`
+(and `/`) renders HUD A, `/archive-rebuild/` is its alias, and
+`/archive-trial/` remains legacy. Failed audio startup leaves the site usable
+and changes the playback button to **Retry Transmission**. A new button
+activation retries; filter changes and returning to the tab do not.
 
 `main` へのpushで `.github/workflows/deploy.yml` がAstroをビルドし、GitHub Pagesへデプロイします。

@@ -35,6 +35,6 @@
 
 ## 3. 候補を検証し、公開と混同しない
 
-- Notion記載の `handoff/graph-centered-reset-20261123` は引継ぎ基点。 `preview/archive-rebuild-20261123` は既存のプレビュー系、 `hermes/th-dev29-graph-c2-20261124` は今回の作業候補。変更前に対象のbranch/HEADを読む。 `src/pages/index.astro` / main / 公開先は別。公開・統合の証拠はこの索引にない。
+- Notion記載の `handoff/graph-centered-reset-20261123` は引継ぎ基点。 `preview/archive-rebuild-20261123` は既存のプレビュー系、 `hermes/th-dev29-graph-c2-20261124` は今回の作業候補。変更前に対象のbranch/HEADを読む。 2026-12-23 以降、公開ルート `src/pages/index.astro` は `src/layouts/ArchiveHudPage.astro`（HUD A）を直接描画し、`src/pages/archive-rebuild.astro` は同一ページのエイリアス、`/archive-trial/` はレガシー。main / 公開先の状態は別途確認する。公開・統合の証拠はこの索引にない。
 - ローカル確認入口: `http://127.0.0.1:4287/archive-rebuild/`。他のPCやスマホから開ける共有URLではない。previewを同じSHAから配信していることを照合。中間成果は閉じた状態・Audio・Wheel・詳細を最低4状態比較。開いたdrawerがGraphに及ぼす影響を静止画の印象だけで判定しない。
 - `npm test`・`npm run build`。焦点は `tests/audio-startup.test.mjs`、`audio-deployment.test.mjs`、`archive-wheel.test.mjs`、`ambient-particles.test.mjs`。実ブラウザは `tests/point-preview.browser.cjs`、`wheel-point.browser.cjs`、`overlap-access.browser.cjs`、`ambient-motion.browser.cjs`。環境変数・再実行方法は[Preview引継ぎ](TH_GRAPH_PREVIEW_HANDOFF.md)。旧 `cdfdd12` の成功数を後続候補の合格として転記しない。実機スマホ・Safari/Firefox・最終意匠は、実際に確認した範囲と分けて記録。

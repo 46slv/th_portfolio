@@ -1,6 +1,8 @@
 // Compatibility smoke for routes sharing TagFilter / rotary Tag wheel:
 // /, /archive-trial/ and /archive-rebuild/ at 1440x900 desktop and 390x844 touch.
-// Also checks legacy /archive-trial/ keeps audio-only Pause/Resume.
+// The public root / now renders the HUD A page (same Tag drawer as
+// /archive-rebuild/); legacy /archive-trial/ keeps its filter drawer and
+// audio-only Pause/Resume.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -58,14 +60,14 @@ async function openTagSurface(page, route, touch) {
       if (touch) await trigger.tap(); else await trigger.click();
     }
     await page.locator('#trial-filter').waitFor({ state: 'visible' });
-  } else if (route === '/archive-rebuild/') {
+  } else {
+    // Root `/` and `/archive-rebuild/` both render the HUD A page: the rotary
+    // Tag selector lives in the `trial-tag` drawer.
     const trigger = page.locator('[data-trial-panel="tag"]');
     if (await trigger.getAttribute('aria-expanded') !== 'true') {
       if (touch) await trigger.tap(); else await trigger.click();
     }
     await page.locator('#trial-tag').waitFor({ state: 'visible' });
-  } else {
-    await page.locator('[data-tag-wheel]').first().waitFor({ state: 'visible' });
   }
   await page.waitForTimeout(120);
 }
@@ -106,7 +108,7 @@ async function tagWheelSmoke(page, route, touch, width) {
   } else await center.click();
   await page.waitForFunction(tag => document.querySelector(`[data-filter-tag="${CSS.escape(tag)}"]`)?.getAttribute('aria-pressed') === 'true', centerTag);
   if (route === '/archive-trial/') assert.equal(await page.locator('#trial-filter').isVisible(), true, `${route} ${width}: filter drawer stays open`);
-  if (route === '/archive-rebuild/') assert.equal(await page.locator('#trial-tag').isVisible(), true, `${route} ${width}: tag panel stays open`);
+  else assert.equal(await page.locator('#trial-tag').isVisible(), true, `${route} ${width}: tag panel stays open`);
   const mark = await page.evaluate(tag => {
     const button = document.querySelector(`[data-filter-tag="${CSS.escape(tag)}"]`);
     return { mark: Number(getComputedStyle(button.querySelector('.tag-wheel__mark')).opacity),
@@ -131,7 +133,7 @@ async function closeTagSurface(page, route, touch) {
   if (route === '/archive-trial/') {
     await page.keyboard.press('Escape');
     await page.locator('#trial-filter').waitFor({ state: 'hidden' });
-  } else if (route === '/archive-rebuild/') {
+  } else {
     const close = page.locator('#trial-tag .trial-filter-close');
     if (touch) await close.tap(); else await close.click();
     await page.locator('#trial-tag').waitFor({ state: 'hidden' });

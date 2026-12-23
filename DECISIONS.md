@@ -458,3 +458,28 @@ Aを最終実装として安定版 `fix/dsh-requirements-20261221` に統合す�
 ### Rollback
 
 `archiveNavigationBrowser.ts` の touch click 分岐を旧「即 `navigation.openWork`」へ戻し、`PointPreview.astro` の `archive-point-tap`/`DETAILS`/22px 解決を外し、`pointTouch*.ts` を削除する。`tag-wheel.css` の `::before` ヒット拡張と `--tag-hit-size`、`hud.css` の coarse fader 規則を外す。関連テストと仕様/Decision を旧「touch=即 Detail」へ戻す（ただしオーナー合意は二段階を正とする）。
+
+## 2026-12-23: 公開ルート `/` を HUD A ページへ切り替え、`/archive-rebuild/` はエイリアス、`/archive-trial/` はレガシーとして維持する
+
+### Background
+
+オーナー指摘（2026-12-23）: 「https://th-portfolio-b4y.pages.dev/ これを更新するんじゃないの？？」。Cloudflare Pages と GitHub Pages は main を自動デプロイしており、`/archive-rebuild/` は新ビルド（dist とハッシュ一致）になっていたが、公開ルート `/`（`https://th-portfolio-b4y.pages.dev/` と `https://46slv.github.io/th_portfolio/`）は旧レガシー `src/pages/index.astro` のままだった。オーナーは公開ルート URL 自体に新しい HUD A 体験を期待している。
+
+### Decision
+
+- `src/layouts/ArchiveHudPage.astro` に HUD A ページ全体（markup / styles / scripts / frontmatter データ計算）を単一の共有ページとして抽出し、`src/pages/index.astro`（公開ルート `/`、Pages base 配下は `/th_portfolio/`）と `src/pages/archive-rebuild.astro`（既存リンク・テスト用エイリアス）の両方がこれを直接描画する。URL リダイレクトや meta refresh は使わず、ルート URL はクリーンな `/`（または `/th_portfolio/`）のまま。`/archive-trial/` は旧レガシーページを維持する（音声のみの Pause/Resume）。
+- 両ルートのビルド成果物 HTML は完全一致し、`<html>`/`<head>`/`<body>` は各1、外部 `<script src>` の重複なし、`_astro/` の CSS/JS は共有。HUD readouts、Boot、音声 LIVE、Wheel A（半円アーク、rim なし、B/orbit なし）、Tag ロータリー・ホイール、観測窓/Detail、タッチ二段階、統一アーカイブフリーズ、`base` 付き favicon/audio/asset パスは `/` と `/archive-rebuild/` で同一に動作する。
+- `tests/legacy-tag-compat.browser.cjs` の旧前提（`/` は旧レガシー Tag UI）を意図的に更新し、`/` は `/archive-rebuild/` と同じ `[data-trial-panel="tag"]` / `#trial-tag` 経路で検査する。`/archive-trial/` のレガシー音声のみ Pause は維持。新規 `tests/root-hud.browser.cjs` で公開ルートの HUD A を desktop 1440 / mobile 390 の実ブラウザで、`tests/root-hud.test.mjs` で静的契約を確認する。
+
+### Reason
+
+公開 URL のオーナー期待と実装を一致させる必要があった。ページ本体を共有レイアウトへ寄せることで、`/` と `/archive-rebuild/` の markup/styles/scripts の二重管理と将来の乖離を防ぎ、既存の `/archive-rebuild/` テスト・リンクもそのまま維持できる。直接描画はリダイレクトより URL がクリーンで、静的ホスティング（Cloudflare Pages / GitHub Pages）の base 設定とも整合する。
+
+### Impact
+
+- 変更: `src/layouts/ArchiveHudPage.astro`（新規・`src/pages/archive-rebuild.astro` から抽出）、`src/pages/index.astro`（旧レガシー markup を置換）、`src/pages/archive-rebuild.astro`（薄いラッパー化）、`tests/legacy-tag-compat.browser.cjs`（`/` を HUD A 前提へ更新）、`tests/archive-hud.test.mjs`（Bコード検査対象に共有レイアウトと両ページを追加）、`tests/root-hud.browser.cjs`・`tests/root-hud.test.mjs`（新規）、`README.md`、`docs/spec/TH_PORTFOLIO_GRAPH_CENTERED_UI_SPEC.md`、`docs/agent/EDITING-JA.md`、`docs/agent/ARCHIVE_NAVIGATION.md`、`docs/agent/TH_IMPLEMENTATION_INDEX.md`、`.local/REPORT.md`。
+- 非変更: `/archive-trial/` のレガシー挙動（音声のみ Pause）、HUD A の既存機能・作品データ・音声エンジン、`docs/agent` の他境界、4279/4281/4283、main、Tailscale、サーバー設定。push / PR / merge は統合担当が行う。
+
+### Rollback
+
+`src/pages/index.astro` を旧レガシー markup に戻し、`src/pages/archive-rebuild.astro` に `ArchiveHudPage` の中身を再展開して `src/layouts/ArchiveHudPage.astro` を削除する（`tests/legacy-tag-compat` と `tests/root-hud*` も旧前提へ戻す）。ただしオーナー期待は公開ルートが HUD A を直接表示することであるため、通常はロールバックしない。
