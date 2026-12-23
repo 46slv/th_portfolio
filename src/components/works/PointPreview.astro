@@ -1,0 +1,766 @@
+---
+import HudIcon from '../ui/HudIcon.astro';
+---
+<div id="point-preview-leader" aria-hidden="true" hidden></div>
+<section id="point-preview" aria-labelledby="point-preview-title" hidden>
+  <div class="preview-instrument" aria-hidden="true">
+    <span class="preview-instrument__kind"><HudIcon name="observe" /> <span data-preview-kind>OBSERVATION</span></span>
+    <span class="preview-instrument__coord" data-preview-coord></span>
+  </div>
+  <div class="caption-lead">
+    <div data-preview-thumbnail class="work-thumbnail" hidden></div>
+    <div class="caption-lead__text">
+      <p data-preview-meta></p>
+      <h2 id="point-preview-title"></h2>
+    </div>
+  </div>
+  <p data-preview-tags></p>
+  <div class="preview-actions">
+    <a data-preview-link class="line-action" target="_blank" rel="noopener noreferrer"><HudIcon name="open" /><span class="line-action__word">Open work</span></a>
+    <button type="button" data-preview-details class="line-action" aria-controls="trial-detail" hidden><span class="line-action__word">Details</span></button>
+  </div>
+</section>
+
+<style>
+  #point-preview {
+    position:fixed; z-index:69; width:min(224px,calc(100vw - 24px));
+    max-width:calc(100vw - 24px);
+    max-height:calc(100dvh - 24px);
+    overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain;
+    scrollbar-width:none; -ms-overflow-style:none;
+    overflow-wrap:anywhere; min-width:0;
+    padding:13px 15px 8px; background:#0a1013; border:1px solid #35494f;
+    box-shadow:0 12px 28px #0008; color:#e1edf0;
+  }
+  #point-preview::-webkit-scrollbar { display:none; width:0; height:0; }
+  :global(body.archive-rebuild) #point-preview {
+    border:0; border-radius:0; box-shadow:none;
+    background:radial-gradient(ellipse 52% 52% at 40% 50%, var(--hud-field-preview) 0%, var(--hud-field-preview-mid) 48%, transparent 100%);
+    padding:12px 18px 8px; color:var(--th-ink-strong);
+  }
+  :global(body.archive-rebuild) #point-preview.is-caption {
+    padding:12px 16px 8px;
+    background:radial-gradient(ellipse 60% 54% at 50% 50%, var(--hud-field-caption) 0%, var(--hud-field-caption-mid) 47%, transparent 100%);
+  }
+  :global(body.archive-rebuild) #point-preview.is-observation:not(.is-caption) {
+    border-left:var(--hud-rule-width) solid var(--th-rule);
+    padding:10px 18px 8px 16px;
+  }
+  .preview-instrument {
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 8px;
+    min-width:0; max-width:100%;
+    padding:0 0 6px; margin:0 0 6px;
+    border-bottom:var(--hud-rule-width, 1px) solid var(--th-rule, rgba(134,160,167,.24));
+    color:var(--th-muted, #899da3); font-family:var(--th-font-mono, ui-monospace, Consolas, monospace); font-size:var(--hud-type-label, 9px);
+    letter-spacing:.14em; line-height:1; text-transform:uppercase;
+  }
+  .preview-instrument__kind { display:inline-flex; align-items:center; gap:5px; min-width:0; color:var(--th-text, #a8bbc0); }
+  .preview-instrument__kind :global(.hud-icon) { color:var(--th-accent, #84d9e5); }
+  .preview-instrument__coord { max-width:100%; min-width:0; white-space:nowrap; color:var(--th-quiet, #73878d); font-variant-numeric:tabular-nums; }
+  .caption-lead { min-width:0; max-width:100%; }
+  .caption-lead__text { min-width:0; }
+  [data-preview-meta], [data-preview-tags], #point-preview-title { max-width:100%; min-width:0; overflow-wrap:anywhere; }
+  :global(body.archive-rebuild) #point-preview.is-caption .preview-instrument { padding-bottom:4px; margin-bottom:4px; }
+  #point-preview-leader {
+    position:fixed; z-index:68; left:0; top:0; height:var(--hud-rule-width, 1px); width:0; pointer-events:none;
+    transform-origin:0 50%; background:linear-gradient(90deg, var(--hud-leader-start, rgba(132,217,229,.68)), var(--hud-leader-end, rgba(134,160,167,.22)));
+  }
+  #point-preview-leader[hidden] { display:none; }
+  #point-preview-leader::after {
+    content:""; position:absolute; right:0; top:-2px; width:var(--hud-rule-width, 1px); height:5px; background:var(--hud-leader-tick, rgba(160,195,201,.6));
+  }
+  :global(body.archive-rebuild) #point-preview.is-caption .caption-lead {
+    display:flex; align-items:flex-start; gap:12px;
+  }
+  :global(body.archive-rebuild) #point-preview.is-caption .caption-lead__text { flex:1; min-width:0; }
+  :global(body.archive-rebuild) #point-preview.is-caption .work-thumbnail {
+    flex:none; width:56px; height:56px; margin:0;
+  }
+  :global(body.archive-rebuild) #point-preview.is-caption #point-preview-title { margin:4px 0 0; }
+  :global(body.archive-rebuild) #point-preview.is-caption [data-preview-tags] { margin-top:8px; }
+  :global(body.archive-rebuild) #point-preview:not([hidden]) { animation:none; opacity:1; }
+  @keyframes point-peek-enter { from { opacity:0; } to { opacity:1; } }
+  @media (prefers-reduced-motion:reduce) {
+    :global(body.archive-rebuild) #point-preview:not([hidden]) { animation:none; transition:none !important; }
+    :global(body.archive-rebuild) #point-preview * { transition:none !important; }
+  }
+  #point-preview[hidden], [data-preview-link][hidden], [data-preview-details][hidden] { display:none; }
+  .preview-actions {
+    display:flex; flex-wrap:wrap; align-items:center; gap:0 16px;
+    min-width:0; max-width:100%;
+  }
+  [data-preview-details] {
+    display:inline-flex; align-items:center; justify-content:center; gap:var(--hud-gap-md, 6px);
+    min-height:var(--hud-tap, 44px); min-width:var(--hud-tap, 44px); max-width:100%;
+    margin:0; padding:0 4px; border:0; background:transparent; cursor:pointer;
+    color:var(--th-accent, #84d9e5); font:11px var(--th-font-mono, ui-monospace, Consolas, monospace);
+    letter-spacing:var(--hud-tracking-wide, .12em); text-transform:uppercase; text-decoration:none;
+  }
+  :global(body.archive-rebuild) [data-preview-details] .line-action__word {
+    text-decoration:underline; text-underline-offset:4px; text-decoration-thickness:var(--hud-stroke-width, 1px);
+  }
+  [data-preview-details]:focus-visible { outline:2px solid var(--th-accent-strong, #9ceaf4); outline-offset:3px; }
+  .work-thumbnail { max-width:100%; height:76px; margin-bottom:8px; }
+  .work-thumbnail[hidden], .work-thumbnail :global(img[hidden]) { display:none; }
+  .work-thumbnail :global(a) { display:block; width:100%; height:100%; cursor:pointer; }
+  :global(body.archive-rebuild) .work-thumbnail :global(a:hover),
+  :global(body.archive-rebuild) .work-thumbnail :global(a:focus-visible) { outline:2px solid var(--th-accent-strong); outline-offset:2px; }
+  .work-thumbnail :global(img) { display:block; width:100%; height:100%; object-fit:cover; animation:work-thumb-in .18s ease-out both; }
+  #point-preview-title { margin:5px 0; font-size:15px; line-height:1.3; overflow-wrap:anywhere; }
+  p { margin:0; color:var(--th-text, #a8bbc0); font:10px/1.5 var(--th-font-mono, ui-monospace, Consolas, monospace); overflow-wrap:anywhere; }
+  :global(body.archive-rebuild) p { color:var(--th-text); font-size:var(--hud-type-body); }
+  :global(body.archive-rebuild) #point-preview [data-preview-tags] { font-family:var(--th-font-mono); font-size:var(--hud-type-body); letter-spacing:.01em; color:var(--th-muted); }
+  [data-preview-link] {
+    display:inline-flex; max-width:100%; min-width:0; flex-wrap:wrap; min-height:var(--hud-tap, 44px); align-items:center; gap:var(--hud-gap-md, 6px); color:var(--th-accent, #84d9e5);
+    text-decoration:underline; text-underline-offset:3px; font:11px var(--th-font-mono, ui-monospace, Consolas, monospace);
+    overflow-wrap:anywhere;
+  }
+  :global(body.archive-rebuild) [data-preview-link] .line-action__word {
+    text-transform:uppercase; letter-spacing:var(--hud-tracking-wide); font-family:var(--th-font-mono); font-size:var(--hud-type-control);
+  }
+  :global(body.archive-rebuild) [data-preview-link] :global(.hud-icon) { opacity:.9; }
+  [data-preview-link]:focus-visible { outline:2px solid var(--th-accent-strong, #9ceaf4); outline-offset:3px; }
+  :global(body.archive-rebuild) [data-preview-details] { font-size:var(--hud-type-body); }
+  :global(body.archive-rebuild) [data-preview-link] { font-size:var(--hud-type-body); }
+  :global(body.archive-rebuild [data-point-float].has-point-preview) { animation-play-state:paused; }
+</style>
+
+<script>
+  import { workThumbnail } from '../../lib/workThumbnail';
+  import { dispatchArchiveSelection } from '../../lib/archiveSelectionBrowser';
+  import { archivePortraitMedia, syncPortraitHudBottom } from '../../lib/archivePortrait';
+  import { formatCoordinate } from '../../lib/archiveHud';
+  import { decideTouchPointTap } from '../../lib/pointTouch';
+  import { bindPointTouchInput, isTouchLikePointerEvent, resolveNearestLivePoint, shouldShowDetailsAction } from '../../lib/pointTouchBrowser';
+
+  bindPointTouchInput();
+  const card = document.querySelector<HTMLElement>('#point-preview')!;
+  const leader = document.querySelector<HTMLElement>('#point-preview-leader');
+  const title = card.querySelector<HTMLElement>('h2')!;
+  const meta = card.querySelector<HTMLElement>('[data-preview-meta]')!;
+  const tags = card.querySelector<HTMLElement>('[data-preview-tags]')!;
+  const coord = card.querySelector<HTMLElement>('[data-preview-coord]');
+  const kind = card.querySelector<HTMLElement>('[data-preview-kind]');
+  const link = card.querySelector<HTMLAnchorElement>('[data-preview-link]')!;
+  const details = card.querySelector<HTMLButtonElement>('[data-preview-details]');
+  const showThumbnail = workThumbnail(card.querySelector<HTMLElement>('[data-preview-thumbnail]')!);
+  const points = Array.from(document.querySelectorAll<HTMLAnchorElement>('#map-target [data-point-float]'));
+  const portrait = document.body.classList.contains('archive-rebuild') ? archivePortraitMedia() : null;
+  const compactLandscape = matchMedia('(orientation: landscape) and (max-height: 480px)');
+  const pointSelector = '#map-target [data-point-float]';
+  const wheelEl = document.getElementById('archive-wheel');
+  const wheelIsOpen = () => Boolean(wheelEl && !wheelEl.classList.contains('is-collapsed'));
+  let origin: HTMLAnchorElement | null = null;
+  let suppressed: HTMLAnchorElement | null = null;
+  let wheelPreview = false;
+  let touchArmedId: string | null = null;
+  let anchor: DOMRect | null = null;
+  let side: 'left' | 'right' | 'above' | 'below' = 'right';
+  let mouse = { x: -100, y: -100 };
+  let closeTimer: (() => void) | undefined;
+  let touchUntil = 0;
+  let resizeTimer: (() => void) | undefined;
+  const now = () => performance.now();
+  const after = (run: () => void, ms: number) => {
+    const id = window.setTimeout(run, ms);
+    return () => window.clearTimeout(id);
+  };
+  let placedSize: string | null = null;
+  let placing = false;
+  const lead = card.querySelector<HTMLElement>('.caption-lead')!;
+  const previewSize = () => `${card.offsetWidth}:${card.offsetHeight}:${lead.offsetHeight}:${tags.offsetHeight}:${card.classList.contains('is-caption')}`;
+
+  function placeLeader() {
+    if (!leader) return;
+    if (!origin || !anchor || card.hidden || portrait?.matches || card.classList.contains('is-caption')) {
+      leader.hidden = true;
+      return;
+    }
+    const box = card.getBoundingClientRect();
+    const ax = anchor.left + anchor.width / 2;
+    const ay = anchor.top + anchor.height / 2;
+    const tx = Math.max(box.left + 4, Math.min(ax, box.right - 4));
+    const ty = Math.max(box.top + 4, Math.min(ay, box.bottom - 4));
+    const dx = tx - ax;
+    const dy = ty - ay;
+    const length = Math.hypot(dx, dy);
+    if (length < 6) { leader.hidden = true; return; }
+    leader.hidden = false;
+    leader.style.left = ax + 'px';
+    leader.style.top = ay + 'px';
+    leader.style.width = length + 'px';
+    leader.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+  }
+
+  function announceObservation(active: boolean, workId: string | null) {
+    if (!document.body.classList.contains('archive-rebuild')) return;
+    window.dispatchEvent(new CustomEvent('archive-hud-work', { detail: { active, workId } }));
+  }
+
+  for (const point of points) point.removeAttribute('aria-describedby');
+  const isLive = (point: HTMLAnchorElement) =>
+    !point.closest('[inert]') && !point.closest('[data-work]')?.matches('.is-hidden,.is-inactive,[aria-hidden="true"]') &&
+    Boolean(point.getClientRects().length) && point.tabIndex !== -1;
+  const inside = (r: DOMRect, x: number, y: number, pad = 0) =>
+    x >= r.left-pad && x <= r.right+pad && y >= r.top-pad && y <= r.bottom+pad;
+  const clearClose = () => { closeTimer?.(); closeTimer = undefined; };
+
+  // Short landscape phones use the desktop half-arc; keep the observation card
+  // clear of the HUD readouts, dock/controls, Wheel box and its own Point.
+  function placeCompactLandscape(viewW: number, viewH: number) {
+    if (!anchor) return;
+    const edge = 8, clearance = 4;
+    const obstacles: Array<{ l: number; t: number; r: number; b: number }> = [];
+    const selectors = [
+      '#hud-corpus', '#hud-mode', '#hud-filter', '#hud-signal', '#hud-selection',
+      '#archive-trial-controls', '[data-archive-stop]', '.contact-bar',
+      '#archive-wheel', '#site-shell > header', '#site-shell > footer',
+    ];
+    for (const selector of selectors) {
+      const el = document.querySelector<HTMLElement>(selector);
+      if (!el) continue;
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) obstacles.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+    }
+    // Do not cover the observed Point either; the second tap / OPEN WORK live there.
+    obstacles.push({ l: anchor.left - 6, t: anchor.top - 6, r: anchor.right + 6, b: anchor.bottom + 6 });
+    const probe = card.cloneNode(true) as HTMLElement;
+    probe.classList.remove('is-caption', 'is-portrait-above');
+    probe.style.cssText = 'position:fixed; left:0; top:0; visibility:hidden; pointer-events:none; max-height:none';
+    document.body.append(probe);
+    const w = probe.offsetWidth;
+    const normalH = probe.offsetHeight;
+    probe.classList.add('is-caption');
+    const captionH = probe.offsetHeight;
+    probe.remove();
+    const path = (x: number, y: number, h: number, pad = clearance) =>
+      obstacles.some(o => x < o.r + pad && x + w > o.l - pad && y < o.b + pad && y + h > o.t - pad);
+    const inside = (x: number, y: number, h: number) => x >= edge && y >= edge && x + w <= viewW - edge && y + h <= viewH - edge;
+    const free = (x: number, y: number, h: number) => inside(x, y, h) && !path(x, y, h);
+    const anchorCx = anchor.left + anchor.width / 2;
+    const anchorCy = anchor.top + anchor.height / 2;
+    const score = (x: number, y: number, h: number) => {
+      const dx = Math.max(x - anchorCx, 0, anchorCx - (x + w));
+      const dy = Math.max(y - anchorCy, 0, anchorCy - (y + h));
+      return Math.hypot(dx, dy) + Math.hypot(x + w / 2 - anchorCx, y + h / 2 - anchorCy) * 0.2;
+    };
+    const bestFree = (h: number) => {
+      const minX = edge, maxX = viewW - edge - w, minY = edge, maxY = viewH - edge - h;
+      if (maxX < minX || maxY < minY) return null;
+      let best: { x: number; y: number; score: number } | null = null;
+      const consider = (x: number, y: number) => {
+        if (!free(x, y, h)) return;
+        const value = score(x, y, h);
+        if (!best || value < best.score) best = { x, y, score: value };
+      };
+      for (let x = minX; x <= maxX + 0.01; x += 16) {
+        for (let y = minY; y <= maxY + 0.01; y += 12) consider(x, y);
+      }
+      const aligns: Array<[number, number]> = [
+        [anchor.right + 10, anchor.top + anchor.height / 2 - h / 2],
+        [anchor.left - 10 - w, anchor.top + anchor.height / 2 - h / 2],
+        [anchor.left + anchor.width / 2 - w / 2, anchor.top - 10 - h],
+        [anchor.left + anchor.width / 2 - w / 2, anchor.bottom + 10],
+      ];
+      for (const [ax, ay] of aligns) {
+        for (let dy = -60; dy <= 60; dy += 12) {
+          consider(Math.max(minX, Math.min(maxX, ax)), Math.max(minY, Math.min(maxY, ay + dy)));
+        }
+      }
+      return best;
+    };
+    let choice: { x: number; y: number; h: number; caption: boolean; clipped: boolean } | null = null;
+    const normal = bestFree(normalH);
+    if (normal) choice = { x: normal.x, y: normal.y, h: normalH, caption: false, clipped: false };
+    if (!choice) {
+      const caption = bestFree(captionH);
+      if (caption) choice = { x: caption.x, y: caption.y, h: captionH, caption: true, clipped: false };
+    }
+    if (!choice) {
+      // Clipped caption: take the roomiest free vertical interval near the Point.
+      let best: { x: number; y: number; h: number; score: number; clipped: boolean } | null = null;
+      for (let x = edge; x <= viewW - edge - w + 0.01; x += 8) {
+        const blockers = obstacles
+          .filter(o => x < o.r + clearance && x + w > o.l - clearance)
+          .map(o => [o.t - clearance, o.b + clearance] as [number, number])
+          .filter(([t, b]) => b > edge && t < viewH - edge)
+          .sort((a, b) => a[0] - b[0]);
+        const intervals: Array<[number, number]> = [];
+        let start = edge;
+        for (const [t, b] of blockers) {
+          if (t > start + 1) intervals.push([start, Math.min(t, viewH - edge)]);
+          start = Math.max(start, b);
+        }
+        if (start < viewH - edge - 1) intervals.push([start, viewH - edge]);
+        for (const [t, b] of intervals) {
+          const room = b - t;
+          if (room < 120) continue;
+          const h = Math.min(captionH, room);
+          const clipped = h < captionH - 0.5;
+          const value = score(x, t, h) - (captionH - h) * 0.5;
+          if (!best || value < best.score) best = { x, y: t, h, score: value, clipped };
+        }
+      }
+      choice = best
+        ? { x: best.x, y: best.y, h: best.h, caption: true, clipped: best.clipped }
+        : { x: edge, y: edge, h: Math.max(120, Math.min(captionH, viewH - edge * 2)), caption: true, clipped: true };
+    }
+    card.classList.toggle('is-caption', choice.caption);
+    card.style.left = `${Math.round(choice.x * 100) / 100}px`;
+    card.style.top = `${Math.round(choice.y * 100) / 100}px`;
+    card.style.maxHeight = choice.clipped ? `${Math.max(80, Math.floor(choice.h))}px` : '';
+    card.style.removeProperty('--point-card-top');
+    placedSize = previewSize();
+    placeLeader();
+  }
+
+  // Portrait phones: both above/below lanes are measured, and the final card
+  // is kept at least 8px clear of the observed Point's anchor rect. If neither
+  // lane fits the natural card, the roomier side scrolls internally (hidden
+  // bar) rather than covering its own Point.
+  function placePortrait() {
+    if (!anchor) return;
+    const gap = 8;
+    card.classList.add('is-caption');
+    card.classList.remove('is-portrait-above');
+    card.style.left = card.style.top = card.style.maxHeight = '';
+    // Clear the measured HUD column (wrapped tags, keyboard hint) instead of a
+    // fixed top that a taller readout column can grow into.
+    const hudBottom = syncPortraitHudBottom();
+    if (hudBottom > 0) card.style.setProperty('--point-card-top', `${Math.round((hudBottom + 8) * 100) / 100}px`);
+    else card.style.removeProperty('--point-card-top');
+    // Bottom-anchored pose: its bottom edge is the bottom lane boundary.
+    const bottomEdge = card.getBoundingClientRect().bottom;
+    // Above pose: its top edge is the top lane boundary.
+    card.classList.add('is-portrait-above');
+    const topEdge = card.getBoundingClientRect().top;
+    const naturalH = Math.max(card.offsetHeight, card.scrollHeight);
+    const clearAbove = anchor.top - gap;
+    const clearBelow = anchor.bottom + gap;
+    const aboveRoom = clearAbove - topEdge;
+    const belowRoom = bottomEdge - clearBelow;
+    const aboveFull = aboveRoom >= naturalH - 0.5;
+    const belowFull = belowRoom >= naturalH - 0.5;
+    let chosen: 'above' | 'below';
+    let cap: number | null = null;
+    if (aboveFull || belowFull) {
+      if (aboveFull && belowFull) {
+        // Both lanes fit: keep the original side preference.
+        chosen = bottomEdge - naturalH < anchor.bottom + 12 ? 'above' : 'below';
+      } else chosen = aboveFull ? 'above' : 'below';
+    } else if (aboveRoom >= belowRoom) {
+      chosen = 'above';
+      cap = Math.max(0, aboveRoom);
+    } else {
+      chosen = 'below';
+      cap = Math.max(0, belowRoom);
+    }
+    side = chosen;
+    card.classList.toggle('is-portrait-above', chosen === 'above');
+    if (chosen === 'below') card.style.removeProperty('--point-card-top');
+    if (cap != null) card.style.maxHeight = `${Math.floor(cap * 100) / 100}px`;
+    // Guard the rendered box against fractional heights so the gap is real.
+    const placed = card.getBoundingClientRect();
+    if (chosen === 'above' && placed.bottom > anchor.top - gap + 0.01) {
+      const room = Math.floor(Math.max(0, anchor.top - gap - placed.top) * 100) / 100;
+      card.style.maxHeight = `${room}px`;
+    } else if (chosen === 'below' && placed.top < anchor.bottom + gap - 0.01) {
+      const room = Math.floor(Math.max(0, placed.bottom - anchor.bottom - gap) * 100) / 100;
+      card.style.maxHeight = `${room}px`;
+    }
+    if (leader) leader.hidden = true;
+    placedSize = previewSize();
+  }
+
+  function place() {
+    if (!origin) return;
+    placing = true;
+    try {
+      anchor = origin.getBoundingClientRect();
+      card.classList.remove('is-portrait-above');
+      if (!portrait?.matches && compactLandscape.matches) {
+        card.style.removeProperty('--point-card-top');
+        placeCompactLandscape(document.documentElement.clientWidth, document.documentElement.clientHeight);
+        return;
+      }
+      if (portrait?.matches) {
+        placePortrait();
+        return;
+      }
+    const gap = 19, edge = 12;
+    const viewportWidth = document.documentElement.clientWidth, vy = document.documentElement.clientHeight;
+    const wheelLeft = document.getElementById('archive-wheel')?.getBoundingClientRect().left;
+    // While browsing, keep the contextual card away from the owned Wheel lane.
+    const archive = document.body.classList.contains('archive-rebuild');
+    // Measure offscreen so a ResizeObserver pass never temporarily expands the
+    // live caption over its Point. Ignore the previous Point's scroll cap.
+    const probe = archive ? card.cloneNode(true) as HTMLElement : null;
+    if (probe) {
+      probe.classList.remove('is-caption');
+      probe.style.cssText = 'position:fixed; left:0; top:0; visibility:hidden; pointer-events:none';
+      document.body.append(probe);
+    }
+    const w = (probe ?? card).offsetWidth, h = (probe ?? card).offsetHeight;
+    const vx = (archive || wheelPreview) && wheelLeft != null && wheelLeft >= w+edge*2 ? wheelLeft - 8 : viewportWidth;
+    const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+    const rightFits = anchor.right + gap + w <= vx-edge;
+    const leftFits = anchor.left - gap - w >= edge;
+    const aboveRoom = anchor.top - gap - edge;
+    const belowRoom = vy - edge - anchor.bottom - gap;
+    let x: number, y: number, finalHeight = h;
+    if (probe && !(h <= vy-edge*2 && (rightFits || leftFits)) &&
+        !(w <= vx-edge*2 && (aboveRoom >= h || belowRoom >= h))) {
+      // Reflow only when the full-size card has no non-overlapping home.
+      // Scroll the notes if even the caption cannot fit; never shrink type.
+      probe.classList.add('is-caption');
+      probe.style.maxHeight = 'none';
+      const captionHeight = probe.offsetHeight;
+      side = belowRoom >= captionHeight || belowRoom >= aboveRoom ? 'below' : 'above';
+      const room = Math.max(0, side === 'below' ? belowRoom : aboveRoom);
+      finalHeight = Math.min(captionHeight, room);
+      card.classList.add('is-caption');
+      card.style.maxHeight = room + 'px';
+      x = clamp(anchor.left + anchor.width/2 - w/2, edge, vx-edge-w);
+      y = side === 'above' ? anchor.top-gap-finalHeight : anchor.bottom+gap;
+    } else if (rightFits || leftFits) {
+      card.classList.remove('is-caption');
+      card.style.maxHeight = '';
+      side = rightFits && anchor.x < vx * .65 ? 'right' : 'left';
+      if (!leftFits) side = 'right';
+      x = side === 'right' ? anchor.right+gap : anchor.left-gap-w;
+      y = clamp(anchor.top + anchor.height/2 - h/2, edge, vy-edge-h);
+    } else {
+      card.classList.remove('is-caption');
+      card.style.maxHeight = '';
+      side = aboveRoom >= h ? 'above' : 'below';
+      y = side === 'above' ? anchor.top-gap-h : anchor.bottom+gap;
+      x = clamp(anchor.left + anchor.width/2 - w/2, edge, vx-edge-w);
+    }
+    probe?.remove();
+    card.style.left = clamp(x,edge,vx-edge-w)+'px';
+    card.style.top = clamp(y,edge,vy-edge-finalHeight)+'px';
+    placedSize = previewSize();
+    placeLeader();
+    } finally {
+      placing = false;
+    }
+  }
+
+  // Keep the actual gap open, not a race against a timer. The tolerant corridor
+  // widens from the Point towards the near edge of the card and has no hitbox.
+  function corridor(x: number, y: number) {
+    if (!anchor) return false;
+    const b = card.getBoundingClientRect();
+    const horizontal = side === 'left' || side === 'right';
+    const from = horizontal ? (side === 'right' ? anchor.right : anchor.left)
+      : (side === 'below' ? anchor.bottom : anchor.top);
+    const to = horizontal ? (side === 'right' ? b.left : b.right)
+      : (side === 'below' ? b.top : b.bottom);
+    if (Math.abs(to-from) < 1) return false;
+    const t = ((horizontal ? x : y)-from)/(to-from);
+    if (t < -0.35 || t > 1.15) return false;
+    const k = Math.max(0, Math.min(1,t));
+    const pos = horizontal ? y : x;
+    const aMin = (horizontal ? anchor.top : anchor.left)-10;
+    const aMax = (horizontal ? anchor.bottom : anchor.right)+10;
+    const bMin = horizontal ? b.top : b.left;
+    const bMax = horizontal ? b.bottom : b.right;
+    return pos >= aMin+(bMin-aMin)*k && pos <= aMax+(bMax-aMax)*k;
+  }
+
+  // When a transient observation is dismissed while the Wheel is still open,
+  // restore the Wheel Card for the current Wheel station (S-4 contract).
+  function restoreWheelCard() {
+    if (!wheelIsOpen() || document.body.classList.contains('trial-has-drawer') ||
+        document.body.classList.contains('is-blurred')) return;
+    const stationId = document.querySelector<HTMLElement>('[data-wheel-work].is-selected')?.dataset.workId;
+    const stationPoint = stationId
+      ? points.find(point => point.closest<HTMLElement>('[data-work]')?.dataset.workId === stationId)
+      : null;
+    if (stationPoint && isLive(stationPoint)) show(stationPoint, true);
+  }
+
+  function hide(restore = false, restoreWheel = false) {
+    clearClose();
+    resizeTimer?.();
+    const point = origin;
+    const hadObservation = Boolean(point && !wheelPreview);
+    origin = null;
+    wheelPreview = false;
+    touchArmedId = null;
+    anchor = null;
+    if (point && document.body.classList.contains('archive-rebuild'))
+      dispatchArchiveSelection({ kind: 'preview', workId: null });
+    card.hidden = true;
+    card.scrollTop = 0;
+    card.classList.remove('is-caption', 'is-portrait-above', 'is-observation', 'is-wheel-card', 'is-touch');
+    if (details) details.hidden = true;
+    card.style.maxHeight = '';
+    card.style.removeProperty('--point-card-top');
+    placedSize = null;
+    if (leader) leader.hidden = true;
+    showThumbnail();
+    point?.classList.remove('has-point-preview');
+    point?.removeAttribute('aria-controls');
+    if (hadObservation) {
+      point?.closest('[data-work]')?.classList.remove('is-provisional');
+      announceObservation(false, point?.closest<HTMLElement>('[data-work]')?.dataset.workId ?? null);
+    }
+    if (restore && point && isLive(point)) {
+      suppressed = point;
+      point.focus({preventScroll:true});
+    }
+    if (restoreWheel && hadObservation) restoreWheelCard();
+  }
+
+  function show(point: HTMLAnchorElement, options: boolean | { fromWheel?: boolean; fromTouch?: boolean } = {}) {
+    const fromWheel = typeof options === 'boolean' ? options : Boolean(options.fromWheel);
+    const fromTouch = typeof options === 'object' && options !== null ? Boolean(options.fromTouch) : false;
+    if (fromWheel) suppressed = null;
+    if (point === suppressed || !isLive(point) || document.body.classList.contains('trial-has-drawer') ||
+        document.body.classList.contains('is-blurred')) return;
+    if (origin === point) {
+      if (fromWheel && !wheelPreview) {
+        const data = point.closest<HTMLElement>('[data-work]')?.dataset;
+        wheelPreview = true;
+        touchArmedId = null;
+        card.classList.remove('is-observation', 'is-caption', 'is-touch');
+        card.classList.add('is-wheel-card');
+        if (details) details.hidden = true;
+        if (kind) kind.textContent = 'WHEEL CARD';
+        point.closest('[data-work]')?.classList.remove('is-provisional');
+        announceObservation(false, data?.workId ?? null);
+        place();
+      } else if (fromTouch && !wheelPreview) {
+        // Tapping a Point already observed from hover/focus arms the touch
+        // observation without re-rendering the card.
+        touchArmedId = point.closest<HTMLElement>('[data-work]')?.dataset.workId ?? null;
+        card.classList.add('is-observation', 'is-touch');
+        if (details) details.hidden = false;
+      }
+      clearClose();
+      return;
+    }
+    const data = point.closest<HTMLElement>('[data-work]')?.dataset;
+    if (!data) return;
+    hide();
+    // A contextual Point/Card peek is an input, never a committed selection.
+    if (document.body.classList.contains('archive-rebuild'))
+      dispatchArchiveSelection({ kind: 'preview', workId: data.workId ?? null });
+    origin = point;
+    wheelPreview = fromWheel;
+    card.classList.toggle('is-observation', !fromWheel);
+    card.classList.toggle('is-wheel-card', fromWheel);
+    const showDetails = !fromWheel && shouldShowDetailsAction(fromTouch);
+    card.classList.toggle('is-touch', showDetails);
+    if (details) details.hidden = !showDetails;
+    touchArmedId = fromTouch && !fromWheel ? data.workId ?? null : null;
+    if (kind) kind.textContent = fromWheel ? 'WHEEL CARD' : 'OBSERVATION';
+    point.classList.add('has-point-preview');
+    point.setAttribute('aria-controls',card.id);
+    if (!fromWheel) point.closest('[data-work]')?.classList.add('is-provisional');
+    title.textContent = data.tooltipTitle || '';
+    meta.textContent = [data.tooltipArtist === 'Unknown' ? '' : data.tooltipArtist,data.year].filter(Boolean).join(' / ');
+    tags.textContent = data.tooltipTags || '';
+    if (coord) {
+      const x = Number(data.x), y = Number(data.y);
+      coord.textContent = data.x === undefined || data.y === undefined || data.x === ''
+        ? '' : `X ${formatCoordinate(Number.isFinite(x) ? x : 0)} · Y ${formatCoordinate(Number.isFinite(y) ? y : 0)}`;
+    }
+    link.hidden = !point.hasAttribute('href') || !/^https?:\/\//i.test(point.href);
+    if (link.hidden) link.removeAttribute('href'); else link.href = point.href;
+    showThumbnail(data.tooltipThumbnail, link.hidden ? undefined : link.href, title.textContent || undefined);
+    card.hidden = false;
+    place();
+    if (!fromWheel) announceObservation(true, data.workId ?? null);
+  }
+
+  function retain() {
+    if (!origin) return false;
+    const focus = document.activeElement;
+    return wheelPreview || focus === origin || card.contains(focus) ||
+      Boolean(anchor && inside(anchor,mouse.x,mouse.y,3)) ||
+      inside(card.getBoundingClientRect(),mouse.x,mouse.y,2) || corridor(mouse.x,mouse.y);
+  }
+
+  function reconcile() {
+    if (!origin) return;
+    if (retain()) { clearClose(); return; }
+    if (!closeTimer) closeTimer = after(() => {
+      closeTimer = undefined;
+      if (!retain()) hide(false, true);
+    }, 160);
+  }
+
+  document.addEventListener('pointermove', e => {
+    // Actual pointer events decide modality: a mouse/pen hover still observes
+    // on hybrid devices whose primary pointer is coarse, while touch never
+    // produces hover observation.
+    const hoverPointer = e.pointerType === 'mouse' || (e.pointerType === 'pen' && e.buttons === 0);
+    if (!hoverPointer || (e.target as Element).closest('[data-archive-stop]')) return;
+    mouse = {x:e.clientX,y:e.clientY};
+    const target = (e.target as Element).closest<HTMLAnchorElement>(pointSelector);
+    if (target !== suppressed && document.activeElement !== suppressed) suppressed = null;
+    if (target && target !== origin && !card.contains(document.activeElement) &&
+        (wheelPreview || !corridor(mouse.x,mouse.y))) show(target);
+    reconcile();
+  });
+  document.addEventListener('pointerout', e => {
+    if (e.pointerType === 'mouse' && !e.relatedTarget) { mouse = {x:-100,y:-100}; reconcile(); }
+  });
+  document.addEventListener('pointerdown', e => {
+    const target = e.target as Element;
+    if (target.closest('[data-archive-stop]')) return;
+    if (e.pointerType !== 'mouse') touchUntil = now()+500;
+    if (wheelPreview && target instanceof Element && target.closest('#archive-wheel')) return;
+    if (origin && !origin.contains(target) && !card.contains(target)) {
+      const pointAnchor = target.closest('[data-point-float]');
+      const otherLink = Boolean(target.closest('a')) && !pointAnchor;
+      const interactiveOverlay = Boolean(target.closest(
+        'button,input,textarea,select,summary,label,[role="button"],.trial-drawer,' +
+        '#archive-trial-controls,#archive-wheel,[data-archive-stop],.contact-bar,' +
+        '#site-shell > header,#site-shell > footer,#trial-detail,#trial-tag,#trial-year',
+      ));
+      if (isTouchLikePointerEvent(e) && !interactiveOverlay && !otherLink) {
+        // Same 44px-equivalent hit region as the tap itself: tapping inside
+        // the observed Point keeps its observation armed for the second tap.
+        const hit = resolveNearestLivePoint(e.clientX, e.clientY);
+        if (hit?.anchor === origin) return;
+        if (hit) { hide(); return; }
+        // Empty background tap dismisses the observation; a following click
+        // on empty background also collapses the Wheel, so no stale Wheel Card
+        // is restored here.
+        hide();
+        return;
+      }
+      hide();
+    }
+  }, true);
+  // A real keydown is never a touch tap: clear the touch focus guard so the
+  // keyboard observation path works even right after tapping a control.
+  document.addEventListener('keydown', () => { touchUntil = 0; }, true);
+  document.addEventListener('focusin', e => {
+    if ((e.target as Element).closest('[data-archive-stop]')) return;
+    const target = (e.target as Element).closest<HTMLAnchorElement>(pointSelector);
+    if (target !== suppressed) suppressed = null;
+    if (target && now() >= touchUntil) show(target);
+    else reconcile();
+  });
+  document.addEventListener('focusout', e => {
+    if (!(e.relatedTarget instanceof Element) || !e.relatedTarget.closest('[data-archive-stop]')) queueMicrotask(reconcile);
+  });
+  function cardActions() {
+    const actions: HTMLElement[] = [];
+    if (!link.hidden) actions.push(link);
+    if (details && !details.hidden && getComputedStyle(details).display !== 'none') actions.push(details);
+    return actions;
+  }
+  document.addEventListener('keydown', e => {
+    if (!origin) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const point = origin;
+      suppressed = point;
+      hide(card.contains(document.activeElement));
+    } else if (e.key === 'Tab') {
+      const active = document.activeElement;
+      const actions = cardActions();
+      const actionIndex = actions.indexOf(active as HTMLElement);
+      if (!e.shiftKey && active === origin) {
+        if (actions.length) {
+          e.preventDefault();
+          actions[0].focus({preventScroll:true});
+          if (card.scrollHeight > card.clientHeight) card.scrollTop = card.scrollHeight - card.clientHeight;
+        } else {
+          const idx = points.indexOf(origin);
+          const next = points.slice(idx+1).find(isLive);
+          if (next) { e.preventDefault(); next.focus({preventScroll:true}); }
+        }
+      } else if (actionIndex >= 0) {
+        if (e.shiftKey) {
+          e.preventDefault();
+          (actionIndex === 0 ? origin : actions[actionIndex-1]).focus({preventScroll:true});
+          return;
+        }
+        const nextAction = actions[actionIndex+1];
+        if (nextAction) { e.preventDefault(); nextAction.focus({preventScroll:true}); return; }
+        const idx = points.indexOf(origin);
+        const next = points.slice(idx+1).find(isLive);
+        if (next) { e.preventDefault(); next.focus({preventScroll:true}); }
+      }
+    }
+  }, true);
+  window.addEventListener('archive-point-tap', e => {
+    const { point, workId } = (e as CustomEvent<{ point?: HTMLAnchorElement; workId?: string }>).detail ?? {};
+    if (!point || !workId || !points.includes(point)) return;
+    suppressed = null;
+    const decision = decideTouchPointTap(touchArmedId, workId);
+    if (decision.action === 'open') {
+      touchArmedId = null;
+      window.dispatchEvent(new CustomEvent('archive-point-details', { detail: { point, workId } }));
+      return;
+    }
+    show(point, { fromTouch: true });
+    if (origin === point) touchArmedId = decision.armedId;
+  });
+  details?.addEventListener('click', () => {
+    if (!origin || card.classList.contains('is-wheel-card')) return;
+    const workId = origin.closest<HTMLElement>('[data-work]')?.dataset.workId;
+    if (!workId) return;
+    touchArmedId = null;
+    window.dispatchEvent(new CustomEvent('archive-point-details', { detail: { point: origin, workId } }));
+  });
+  window.addEventListener('archive-wheel-selected', e => {
+    const id = (e as CustomEvent<string>).detail;
+    const point = points.find(p => p.closest<HTMLElement>('[data-work]')?.dataset.workId === id);
+    if (point) show(point, true);
+  });
+  window.addEventListener('archive-preview-restore-focus', e => {
+    const point = (e as CustomEvent<HTMLAnchorElement>).detail;
+    if (points.includes(point)) suppressed = point;
+  });
+  // Observe the notes as well as the outer scroll cap: font/image resolution
+  // can change natural content without changing a height-bounded caption.
+  const sizeObserver = new ResizeObserver(() => {
+    if (origin && !card.hidden && previewSize() !== placedSize) place();
+  });
+  sizeObserver.observe(card);
+  sizeObserver.observe(lead);
+  sizeObserver.observe(tags);
+  window.addEventListener('resize', () => {
+    if (!origin) return;
+    place();
+    // Only a viewport change can animate the Point's underlying coordinate.
+    // Recheck once its existing transform has settled; never chase Wheel input.
+    resizeTimer?.();
+    const point = origin;
+    resizeTimer = after(() => {
+      resizeTimer = undefined;
+      if (origin === point) place();
+    }, 320);
+  });
+  window.addEventListener('archive-hud-bottom', event => {
+    if (!origin || card.hidden || placing || !portrait?.matches || !card.classList.contains('is-portrait-above')) return;
+    const bottom = Number((event as CustomEvent<{ bottom?: number }>).detail?.bottom);
+    if (!Number.isFinite(bottom) || bottom <= 0) return;
+    const target = Math.round((bottom + 8) * 100) / 100;
+    const current = parseFloat(card.style.getPropertyValue('--point-card-top')) || 0;
+    // Only move down for a taller HUD; a fading keyboard hint must not make
+    // the open observation card drift upward.
+    if (target > current + 0.5) {
+      card.style.setProperty('--point-card-top', `${target}px`);
+      if (anchor) {
+        // A taller HUD pushes the above card down; keep its bottom 8px clear of
+        // the observed Point instead of letting it grow across the anchor.
+        const room = Math.floor(Math.max(0, anchor.top - 8 - target) * 100) / 100;
+        const natural = Math.max(card.offsetHeight, card.scrollHeight);
+        if (natural > room) card.style.maxHeight = `${room}px`;
+      }
+    }
+  });
+  window.addEventListener('work-filters-applied', () => hide());
+  window.addEventListener('archive-preview-dismiss', () => hide());
+</script>

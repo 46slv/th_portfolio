@@ -1,0 +1,50 @@
+/* Archive rebuild: commands are icon + micro-caption instruments, not framed
+   controls or prefixed rules. The word carries the state; the button keeps its
+   generous native hit target. */
+body.archive-rebuild .line-action {
+  display:inline-flex;
+  align-items:center;
+  gap:var(--hud-gap-md, 6px);
+  vertical-align:middle;
+  background-color:transparent;
+  border:0;
+  border-radius:var(--hud-radius, 0px);
+  box-shadow:none;
+  font-family:var(--th-font-mono, ui-monospace, Consolas, monospace);
+  letter-spacing:var(--hud-tracking, .12em);
+  text-transform:uppercase;
+}
+body.archive-rebuild .line-action::before,
+body.archive-rebuild .line-action::after { content:none; }
+body.archive-rebuild .line-action__word { display:inline-block; }
+body.archive-rebuild .line-action .hud-icon { flex:none; opacity:.78; transition:color .18s ease, opacity .18s ease; }
+body.archive-rebuild .line-action:hover > .line-action__word,
+body.archive-rebuild .line-action:focus-visible > .line-action__word,
+body.archive-rebuild .trial-audio-launcher:hover .line-action__word,
+body.archive-rebuild .trial-audio-launcher:focus-visible .line-action__word {
+  color:var(--th-accent, #84d9e5);
+  text-decoration:underline;
+  text-decoration-thickness:var(--hud-stroke-width, 1px);
+  text-underline-offset:4px;
+}
+body.archive-rebuild .line-action:hover .hud-icon,
+body.archive-rebuild .line-action:focus-visible .hud-icon,
+body.archive-rebuild .trial-audio-launcher:hover .hud-icon,
+body.archive-rebuild .trial-audio-launcher:focus-visible .hud-icon { color:var(--th-accent, #84d9e5); opacity:1; }
+body.archive-rebuild .line-action:focus-visible,
+body.archive-rebuild .trial-audio-launcher:focus-visible { outline:2px solid var(--th-accent, #84d9e5); outline-offset:2px; }
+
+body.archive-rebuild .contact-link { min-height:var(--hud-tap, 44px); }
+body.archive-rebuild #trial-detail-link,
+body.archive-rebuild [data-preview-link] { text-decoration:none; }
+body.archive-rebuild #trial-detail-link .line-action__word,
+body.archive-rebuild [data-preview-link] .line-action__word { text-decoration:underline; text-underline-offset:4px; }
+@media (forced-colors:active) {
+  body.archive-rebuild .line-action:focus-visible .line-action__word,
+  body.archive-rebuild .trial-audio-launcher:focus-visible .line-action__word { text-decoration-color:CanvasText; }
+  body.archive-rebuild .line-action:focus-visible,
+  body.archive-rebuild .trial-audio-launcher:focus-visible { outline-color:Highlight; }
+}
+@media (prefers-reduced-motion:reduce) {
+  body.archive-rebuild .line-action__word { transition:none!important; }
+}

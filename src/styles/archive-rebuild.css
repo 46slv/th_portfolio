@@ -1,0 +1,213 @@
+@import "./archive/hud.css";
+@import "./archive/wheel-desktop.css";
+
+body.archive-rebuild {
+  --archive-edge: var(--hud-edge);
+  --archive-lane: calc(var(--archive-rail) + var(--archive-edge) + 16px);
+  --archive-graph-fit: min(96dvh, max(57vw, calc(1042px - 37.6vw)));
+  overflow: hidden;
+}
+body.archive-rebuild #archive-content,
+body.archive-rebuild #archive-scene { position:fixed; inset:0; }
+body.archive-rebuild[data-archive-stopped] #archive-scene { filter:grayscale(1); }
+body.archive-rebuild[data-archive-stopped] [data-point-float] { animation-play-state:paused !important; }
+body.archive-rebuild[data-archive-stopped] #map-lissajous { transition:none; }
+body.archive-rebuild[data-archive-stopped] :is([data-filter-tag], [data-filter-year])[aria-disabled="true"] {
+  opacity:.65; cursor:default;
+}
+body.archive-rebuild astro-dev-toolbar,
+body.archive-rebuild #work-tooltip { display:none!important; }
+/* The entrance sits outside the scene; don't leave a fade for Stop to hold. */
+body.archive-rebuild #start-overlay.hidden { display:none; }
+
+body.archive-rebuild [data-archive-stop] {
+  position:fixed; z-index:90;
+  bottom:calc(var(--th-safe-bottom) + 8px); left:calc(var(--th-safe-left) + 12px);
+  display:grid; place-items:center;
+  width:44px; height:44px; border-radius:4px;
+  border:1px solid var(--th-rule); background:rgba(7,15,19,.72); color:var(--th-text); cursor:pointer;
+}
+body.archive-rebuild [data-archive-stop]:hover { border-color:currentColor; }
+body.archive-rebuild [data-archive-stop]:focus-visible { outline:2px solid var(--hud-focus); outline-offset:2px; }
+body.archive-rebuild[data-archive-stopped] [data-archive-stop] { color:#fff; background:#101010; border-color:#777; outline-color:currentColor; }
+body.archive-rebuild [data-archive-stop] svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1; opacity:.88; }
+body.archive-rebuild [data-resume-icon], body.archive-rebuild[data-archive-stopped] [data-stop-icon] { display:none; }
+body.archive-rebuild[data-archive-stopped] [data-resume-icon] { display:inline; }
+
+body.archive-rebuild #site-shell > header {
+  position:fixed; top:24px; left:max(16px, var(--th-safe-left)); margin:0; z-index:40; text-align:left;
+}
+body.archive-rebuild #site-shell > header h1 {
+  font-family:var(--th-font-sans); font-size:16px; font-weight:600;
+  letter-spacing:.012em; color:var(--th-ink-strong); margin:0 0 4px;
+}
+body.archive-rebuild #site-shell > header p {
+  font-family:var(--th-font-mono); font-size:11px; font-weight:400;
+  color:var(--th-muted); letter-spacing:.015em;
+}
+body.archive-rebuild .contact-bar {
+  position:fixed; top:12px; right:var(--archive-edge); padding:0; border:0; z-index:39; font-size:12px;
+}
+body.archive-rebuild .contact-link { color:var(--th-text); letter-spacing:.06em; font-family:var(--th-font-sans); }
+body.archive-rebuild #site-shell > footer {
+  position:fixed; bottom:20px; left:calc(var(--th-safe-left) + 70px); margin:0; font-family:var(--th-font-mono); font-size:11px; color:var(--th-quiet);
+  pointer-events:none; letter-spacing:.05em;
+}
+
+body.archive-rebuild .main-layout { pointer-events:none; }
+body.archive-rebuild .main-layout > div:first-child {
+  position:fixed; top:50%; left:calc((100vw - var(--archive-lane)) / 2);
+  width:min(var(--archive-graph-fit), calc(100vw - var(--archive-lane) - 12px));
+  aspect-ratio:1; padding:0; transform:translate(-50%,-50%); margin:0; z-index:1;
+}
+@media (width > 600px), (orientation:landscape) {
+  body.archive-rebuild {
+    --archive-wheel-lane:calc(var(--archive-wheel-radius) + var(--archive-edge) + 16px);
+    /* The reading and filter panels reserve one stable lane in both Wheel poses. */
+    --archive-lane:var(--archive-wheel-lane);
+    --archive-idle-lane:calc(var(--archive-rail) + var(--archive-edge) + 16px);
+    /* One stable Graph box in both Wheel poses. This reserve keeps the former
+       lane margin only; the Graph itself never scales. */
+    --archive-graph-reserve:1.08;
+    --archive-camera-size:min(var(--archive-graph-fit), calc(100vw - var(--archive-idle-lane) - 12px), calc((100vw - var(--archive-wheel-lane) - 24px) / var(--archive-graph-reserve)), calc((100dvh - 24px) / 1.02));
+  }
+  /* A stable, centred layout box; the map and sky never ride the Wheel.
+     Its transparent layer sits above the Wheel so a radial label passing over
+     a work Point never steals that Point's target; controls/cards stay above. */
+  body.archive-rebuild .main-layout > div:first-child {
+    left:50%; width:var(--archive-camera-size); overflow:visible; z-index:61;
+  }
+  body.archive-rebuild #map-target { translate:0px; scale:1; }
+  body.archive-rebuild #trial-ambient {
+    /* The backdrop stays fixed while the Wheel opens and closes. Year owns transform. */
+    translate:0px; scale:1;
+  }
+}
+body.archive-rebuild #map-target { border-color:transparent; background:transparent; }
+body.archive-rebuild #map-target > div[style*="radial-gradient"] { display:none; }
+body.archive-rebuild #map-target > .work-coordinate-plane { inset:clamp(14px,calc(4vw - 14px),32px); }
+body.archive-rebuild #map-target [data-work]:not(.is-inactive):not(.is-hidden) { pointer-events:auto; }
+/* Hover still highlights glyphs; it must not move the hit target when
+   focus and pointer ownership move to Stop. Selection/filter poses stay animated. */
+body.archive-rebuild #map-target [data-work]:not(.is-active,.is-inactive,.is-selected) {
+  transform:translate(-50%,50%);
+}
+body.archive-rebuild .contact-link { transition:none; }
+body.archive-rebuild #map-target > .text-zinc-700 {
+  font-family:var(--th-font-mono); font-size:12px; line-height:1.25; font-weight:400;
+  color:var(--hud-axis-label); letter-spacing:.06em;
+  white-space:nowrap; pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(4,10,13,.68) 12% 88%,transparent);
+  padding:2px 5px;
+}
+body.archive-rebuild #map-target > [data-axis-lines] { opacity:.18; }
+/* Lighter silver + markers: keep the cross family legible without white weight. */
+body.archive-rebuild #map-target [data-work] > a > div:nth-child(1),
+body.archive-rebuild #map-target [data-work] > a > div:nth-child(2) {
+  background-color:var(--hud-point);
+}
+body.archive-rebuild #map-target [data-work]:hover > a > div:nth-child(1),
+body.archive-rebuild #map-target [data-work]:hover > a > div:nth-child(2),
+body.archive-rebuild #map-target [data-work]:focus-within > a > div:nth-child(1),
+body.archive-rebuild #map-target [data-work]:focus-within > a > div:nth-child(2) {
+  background-color:var(--th-accent);
+}
+body.archive-rebuild #map-target [data-work].is-selected > a > div:nth-child(1),
+body.archive-rebuild #map-target [data-work].is-selected > a > div:nth-child(2) {
+  background-color:var(--hud-point-selected);
+}
+body.archive-rebuild #map-target [data-work] > a > div:nth-child(3) {
+  width:3px; height:3px; background-color:var(--hud-point-strong);
+}
+body.archive-rebuild #map-target [data-work]:hover > a > div:nth-child(3),
+body.archive-rebuild #map-target [data-work]:focus-within > a > div:nth-child(3) {
+  background-color:var(--th-accent-strong);
+}
+body.archive-rebuild #map-target [data-work].is-selected > a > div:nth-child(3) {
+  background-color:var(--hud-point-active);
+}
+body.archive-rebuild #map-target [data-work].is-selected { transform:translate(-50%,50%) scale(1.12); }
+body.archive-rebuild #map-target [data-work].is-active { transform:translate(-50%,50%) scale(1.08); }
+body.archive-rebuild #point-preview { color:var(--th-ink-strong); }
+body.archive-rebuild #point-preview p { color:var(--th-text); font-family:var(--th-font-mono); font-size:12px; font-weight:400; }
+body.archive-rebuild #point-preview-title { font-family:var(--th-font-sans); font-size:15px; font-weight:400; color:var(--th-ink-strong); }
+body.archive-rebuild #point-preview [data-preview-link] { color:var(--th-accent); font-family:var(--th-font-mono); font-size:12px; }
+body.archive-rebuild #map-lissajous { transition:filter .2s ease; }
+body.archive-rebuild.trial-has-drawer #map-target { filter:brightness(.72); }
+body.archive-rebuild.trial-has-drawer #map-lissajous { filter:brightness(.62); }
+body.archive-rebuild [data-point-float]:focus-visible { outline:2px solid var(--hud-focus); outline-offset:4px; }
+
+/* The soft core and dusty planes are static behind the bounded canvas. Both
+   travel together when Year changes, independently of Points and the graph. */
+#trial-ambient {
+  position:fixed; inset:0; width:100%; height:100dvh; pointer-events:none;
+  transform-origin:50% 50%;
+  background:
+    radial-gradient(ellipse 21% 15% at 55% 54%, #47525a38, #57476b14 54%, transparent 100%),
+    radial-gradient(ellipse 38% 23% at 49% 53%, #34536a2b, transparent 98%),
+    radial-gradient(ellipse 40% 25% at 69% 42%, #40335435, transparent 100%),
+    radial-gradient(ellipse 27% 39% at 29% 69%, #26454a24, transparent 100%);
+}
+body.archive-rebuild.trial-has-drawer #trial-ambient { filter:brightness(.65); }
+#archive-galaxy { display:block; width:100%; height:100%; pointer-events:none; }
+
+@media (max-width:600px) and (orientation:portrait) {
+  body.archive-rebuild #site-shell > footer { display:none; }
+}
+@media (max-height:480px) {
+  body.archive-rebuild { --archive-graph-fit:87dvh; }
+  body.archive-rebuild .contact-bar { top:auto; bottom:8px; }
+}
+/* Short landscape phones: keep Detail and the audio drawer between the top
+   HUD lane and the bottom HUD/filter/footer lane without covering the Wheel
+   lane, scrolling internally with a hidden bar. */
+@media (orientation:landscape) and (max-height:480px) {
+  body.archive-rebuild #trial-detail {
+    top:78px; transform:none;
+    right:calc(var(--archive-lane) + 4px);
+    width:min(312px, 42vw);
+    max-height:calc(100dvh - 78px - 56px);
+    padding:12px 16px;
+  }
+  body.archive-rebuild #trial-detail-thumbnail { margin:6px 0; }
+  /* 44px coarse fader rows lengthen the audio panel; cap it above the bottom
+     #hud-filter readout (and the footer below it) so its controls never collide
+     with HUD glyphs, keeping the 44px targets and hidden-bar internal scroll. */
+  body.archive-rebuild #trial-audio {
+    top:78px;
+    padding-top:0;
+    max-height:calc(100dvh - 78px - 58px - var(--hud-filter-height, 24px) - 8px);
+  }
+  /* S-4: keep the bottom-left HUD readouts in a compact single-line lane above
+     the fixed Setting trigger even with many selected tags. The tag list
+     ellipsizes visually while its full text stays in the DOM, title, Tag
+     trigger and Tag panel. */
+  body.archive-rebuild #hud-filter { flex-wrap:nowrap; }
+  body.archive-rebuild #hud-filter > * { flex-shrink:0; }
+  body.archive-rebuild #archive-hud #hud-filter [data-hud-tags] {
+    flex:0 1 auto;
+    min-width:0;
+    max-width:100%;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    overflow-wrap:normal;
+  }
+  body.archive-rebuild #hud-filter .hud-empty { display:none; }
+  /* R-1: keep the audio drawer header (Close) reachable while the capped
+     drawer scrolls internally. The panel's top padding moves onto the sticky
+     header so scrolled content never peeks above it. */
+  body.archive-rebuild #trial-audio .trial-audio-heading {
+    position:sticky;
+    top:0;
+    z-index:21;
+    padding-top:16px;
+    background:linear-gradient(180deg, rgba(4,12,16,.99) 0%, rgba(4,12,16,.97) 72%, rgba(4,12,16,.9) 88%, transparent 100%);
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  body.archive-rebuild #map-lissajous { transition:none!important; }
+}
+@media (forced-colors:active) {
+  body.archive-rebuild [data-archive-stop]:focus-visible { outline-color:Highlight; }
+}

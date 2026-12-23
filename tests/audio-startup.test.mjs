@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import test from 'node:test';
 import vm from 'node:vm';
 
@@ -8,8 +10,21 @@ import vm from 'node:vm';
 // network and DOM boundaries. No MP3 is read, fetched, decoded or played.
 const engineSource = readFileSync(new URL('../src/lib/audio/audioEngine.ts', import.meta.url), 'utf8');
 const mapSource = readFileSync(new URL('../src/components/WorksMap.astro', import.meta.url), 'utf8');
-const mapScript = stripTypeScriptTypes(mapSource.match(/<script>([\s\S]*?)<\/script>/)[1]
-  .replace(/\bimport[\s\S]*?from ['"][^'"]+['"];\s*/g, ''));
+// Bundle the real browser wiring, including the feature modules it mounts.
+// Only fixture ports are replaced; the engine exported to the VM below is real.
+const ports = {
+  audioEngine: 'getMeterLevel getAudioVisualFrame isAudioPlaying setDelay setAudioSceneStopped setDistortion setReverb setSpeed setVolume startAudio togglePlayback',
+  filterStore: 'applyWorkFilters setTag setTags toggleTag clearTags getTags getYear setYear',
+  VisualShift: 'startVisualShift setPlaybackRate freezeVisualShift',
+};
+const bundle = await build({
+  stdin: { contents:mapSource.match(/<script>([\s\S]*?)<\/script>/)[1], loader:'ts', resolveDir:fileURLToPath(new URL('../src/components/',import.meta.url)) },
+  bundle:true, write:false, format:'iife', platform:'browser', plugins:[{name:'fixture-ports',setup(b) {
+    b.onResolve({filter:/\/(audioEngine|filterStore|VisualShift)(?:\.ts)?$/}, a=>({path:a.path.split('/').at(-1).replace(/\.ts$/,''),namespace:'fixture'}));
+    b.onLoad({filter:/.*/,namespace:'fixture'}, a=>({contents:ports[a.path].split(' ').map(k=>`export const ${k}=globalThis.${k};`).join('\n')}));
+  }}]
+});
+const mapScript = bundle.outputFiles[0].text;
 
 function deferred() {
   let resolve, reject;
@@ -64,6 +79,7 @@ function createAudioUI({ base = '/', responses = [], failDecode = false, failRes
       contexts.push(this);
       this.state = 'suspended';
       this.currentTime = 0;
+      this.sampleRate = 48000;
       this.destination = {};
       this.nodes = [];
     }
@@ -74,6 +90,10 @@ function createAudioUI({ base = '/', responses = [], failDecode = false, failRes
     }
     async suspend() { this.state = 'suspended'; }
     async close() { this.state = 'closed'; this.closed = true; }
+    createBuffer(channels, length) {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { getChannelData: (channel) => data[channel] };
+    }
     async decodeAudioData() { decodes += 1; if (failDecode && contexts.length === 1) throw new Error('decode failed'); return {}; }
   }
   for (const name of ['BufferSource', 'Gain', 'Delay', 'Convolver', 'WaveShaper', 'Analyser', 'ChannelSplitter']) {
@@ -98,12 +118,12 @@ function createAudioUI({ base = '/', responses = [], failDecode = false, failRes
     fetch: async (url) => { requests.push(url); const response = responses.shift(); if (response instanceof Error) throw response; return await response; },
     requestAnimationFrame: (fn) => { frames.set(++nextFrame, fn); return nextFrame; },
     cancelAnimationFrame: (id) => frames.delete(id),
-    applyWorkFilters() {}, setTag() {}, setYear() {}, subscribe() {}, setPlaybackRate() {},
+    applyWorkFilters() {}, setTag() {}, setTags() {}, toggleTag() {}, clearTags() {}, getTags() { return []; }, getYear() { return null; }, setYear() {}, subscribe() {}, setPlaybackRate() {},
     startVisualShift: () => { visualStarts += 1; },
   });
   const script = stripTypeScriptTypes(engineSource.replace(/\bexport /g, '')
     .replaceAll('import.meta.env.BASE_URL', JSON.stringify(base)));
-  const engine = vm.runInContext(`(() => { ${script}\nreturn { startAudio, togglePlayback, isAudioPlaying, getAudioVisualFrame, getMeterLevel, setVolume, setSpeed, setDelay, setReverb, setDistortion }; })()`, context);
+  const engine = vm.runInContext(`(() => { ${script}\nreturn { startAudio, togglePlayback, isAudioPlaying, getAudioVisualFrame, getMeterLevel, getAudioReadout, setVolume, setSpeed, setDelay, setReverb, setDistortion, setAudioSceneStopped }; })()`, context);
   Object.assign(context, engine);
   vm.runInContext(mapScript, context, { filename: 'WorksMap.astro' });
   return { engine, overlay, button, body, tag, year, trigger, document, contexts, requests, errors, frames,
@@ -112,6 +132,49 @@ function createAudioUI({ base = '/', responses = [], failDecode = false, failRes
 
 const ok = () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(1) });
 const flush = async () => { for (let count = 0; count < 20; count += 1) await Promise.resolve(); };
+
+test('the latest Master Gain applies before the first source starts after a delayed fetch', async () => {
+  const network = deferred();
+  const ui = createAudioUI({ responses: [network.promise] });
+  const starting = ui.overlay.dispatch('click');
+  await flush();
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.contexts[0].nodes.length, 0, 'no GainNode exists during the fetch');
+  ui.engine.setVolume(0.31);
+  ui.engine.setVolume(0);
+  network.resolve(ok());
+  await starting;
+  const [source, gain] = ui.contexts[0].nodes;
+  assert.equal(source.started, true);
+  assert.equal(gain.gain.value, 0, 'retain explicit zero, not default gain');
+  ui.engine.setVolume(0.22);
+  assert.equal(gain.gain.value, 0.22);
+});
+
+for (const retry of [false, true]) {
+  test(`all audio settings apply on first source start ${retry ? 'after explicit retry' : 'after a delayed fetch'}`, async () => {
+    const pending = deferred();
+    const ui = createAudioUI({ responses: retry ? [{ ok: false, status: 503 }, pending.promise] : [pending.promise] });
+    const first = ui.overlay.dispatch('click');
+    if (retry) await first;
+    await flush();
+    ui.engine.setSpeed(0);
+    ui.engine.setDistortion(24);
+    ui.engine.setDelay(0.23);
+    ui.engine.setReverb(0.41);
+    const ready = retry ? ui.button.dispatch('click') : first;
+    pending.resolve(ok());
+    await ready;
+    const [source, , , delayGain, reverb, reverbGain, distortion] = ui.contexts.at(-1).nodes;
+    assert.equal(source.started, true);
+    assert.equal(source.playbackRate.value, 0);
+    assert.equal(delayGain.gain.value, 0.23);
+    assert.equal(reverbGain.gain.value, 0.41);
+    assert.equal(reverb.buffer.getChannelData(0).length, 120_000);
+    assert.equal(distortion.curve.length, 44_100);
+    assert.ok(source.connections.some(([node]) => node === distortion));
+  });
+}
 
 for (const base of ['/', '/th_portfolio/', '/th_portfolio']) {
   test(`audio uses configured base ${base} without autoplay`, async () => {
@@ -231,6 +294,99 @@ for (const failure of ['network', 'decode', 'resume', 'start']) {
     assert.equal(ui.engine.isAudioPlaying(), true);
   });
 }
+
+test('scene Stop holds an unfinished boot and does not override audio-only Pause on Resume', async () => {
+  const response = deferred();
+  const ui = createAudioUI({ responses: [response.promise] });
+  const initial = ui.engine.startAudio();
+  await flush();
+  await ui.engine.setAudioSceneStopped(true);
+  response.resolve(ok());
+  await initial;
+  const [context] = ui.contexts;
+  assert.equal(context.state, 'suspended');
+  assert.equal(ui.engine.getAudioVisualFrame(), null);
+  await ui.engine.setAudioSceneStopped(false);
+  assert.equal(ui.engine.isAudioPlaying(), true);
+  await ui.engine.togglePlayback();
+  await ui.engine.setAudioSceneStopped(true);
+  await ui.engine.setAudioSceneStopped(false);
+  assert.equal(context.state, 'suspended');
+  assert.equal(ui.contexts.length, 1);
+  assert.equal(ui.requests.length, 1);
+});
+
+test('scene Stop reads as paused and rapid toggles settle on the final state', async () => {
+  const ui = createAudioUI({ responses: [ok()] });
+  await ui.engine.startAudio();
+  const [context] = ui.contexts;
+  assert.equal(ui.engine.getAudioReadout().paused, false);
+  await ui.engine.setAudioSceneStopped(true);
+  assert.equal(context.state, 'suspended');
+  const stopped = ui.engine.getAudioReadout();
+  assert.equal(stopped.playing, false);
+  assert.equal(stopped.paused, true, 'a frozen archive must not report not-paused');
+  const transitions = [
+    ui.engine.setAudioSceneStopped(true),
+    ui.engine.setAudioSceneStopped(false),
+    ui.engine.setAudioSceneStopped(true),
+    ui.engine.setAudioSceneStopped(false),
+  ];
+  await Promise.all(transitions);
+  assert.equal(context.state, 'running', 'latest requested scene state wins after rapid toggles');
+  assert.equal(ui.engine.isAudioPlaying(), true);
+  assert.equal(ui.engine.getAudioReadout().paused, false);
+  await ui.engine.setAudioSceneStopped(false);
+  await ui.engine.setAudioSceneStopped(true);
+  assert.equal(context.state, 'suspended');
+  assert.equal(ui.engine.isAudioPlaying(), false);
+  assert.equal(ui.engine.getAudioReadout().paused, true);
+});
+
+test('starting audio while the scene is already held ends suspended and resumes on release', async () => {
+  const ui = createAudioUI({ responses: [ok()] });
+  await ui.engine.setAudioSceneStopped(true);
+  await ui.engine.startAudio();
+  const [context] = ui.contexts;
+  assert.equal(context.state, 'suspended', 'a new source never renders while the archive is frozen');
+  assert.equal(ui.engine.isAudioPlaying(), false);
+  assert.equal(ui.engine.getAudioReadout().paused, true);
+  await ui.engine.setAudioSceneStopped(false);
+  assert.equal(context.state, 'running');
+  assert.equal(ui.engine.isAudioPlaying(), true);
+});
+
+test('elapsed integrates playback position across Speed changes and freezes at speed 0 without resetting', async () => {
+  const ui = createAudioUI({ responses: [ok()] });
+  await ui.engine.startAudio();
+  const [context] = ui.contexts;
+  const source = context.nodes[0];
+  source.buffer.duration = 100; // decoded duration boundary
+  // Anchor the fake AudioContext sample clock just like a real context.
+  const at = (time) => { context.currentTime = time; return ui.engine.getAudioReadout(); };
+  assert.equal(ui.engine.getAudioReadout().elapsed, 0, 'elapsed starts at 0');
+
+  assert.equal(at(3.2).elapsed.toFixed(2), '3.20', 'Speed 1 advances with AudioContext time');
+  ui.engine.setSpeed(2);
+  assert.equal(ui.engine.getAudioReadout().elapsed.toFixed(2), '3.20', 'changing Speed does not retroactively rescale elapsed');
+  assert.equal(at(3.7).elapsed.toFixed(2), '4.20', 'the next interval accrues at the new rate (0.5s * 2)');
+  assert.equal(at(4.2).elapsed.toFixed(2), '5.20', 'continued 2x progression');
+
+  ui.engine.setSpeed(0);
+  assert.equal(ui.engine.getAudioReadout().elapsed.toFixed(2), '5.20', 'Speed 0 keeps the current mid-track position');
+  assert.equal(at(6.2).elapsed.toFixed(2), '5.20', 'Speed 0 freezes elapsed instead of resetting to 0');
+  assert.equal(at(9.0).elapsed.toFixed(2), '5.20', 'frozen position does not advance while speed is 0');
+
+  ui.engine.setSpeed(1);
+  assert.equal(ui.engine.getAudioReadout().elapsed.toFixed(2), '5.20', 'resuming from Speed 0 continues from the frozen position');
+  assert.equal(at(10.0).elapsed.toFixed(2), '6.20', 'Speed 1 resumes at 1x from the frozen position');
+  ui.engine.setSpeed(2);
+  assert.equal(at(11.0).elapsed.toFixed(2), '8.20');
+  // The looping source wraps elapsed modulo the decoded duration.
+  source.buffer.duration = 8;
+  ui.engine.setSpeed(1);
+  assert.equal(ui.engine.getAudioReadout().elapsed.toFixed(2), '0.20', 'elapsed wraps modulo the real audio duration');
+});
 
 test('overlay, filter and playback clicks during initial load stay single-flight', async () => {
   const response = deferred();

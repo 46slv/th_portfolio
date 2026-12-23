@@ -1,0 +1,171 @@
+@media (max-width: 600px) and (orientation: portrait) {
+  /* Shared with the page's map and card clearance. */
+  body.archive-trial.archive-rebuild { --th-open-dock: 120px; }
+
+  body.archive-trial.archive-rebuild #archive-wheel {
+    inset: auto var(--th-right) var(--th-dock-bottom) calc(var(--th-left) + 52px);
+    z-index: 64;
+    width: auto;
+    height: var(--th-open-dock);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 44px minmax(0, 1fr);
+    align-items: stretch;
+    transform: none;
+    border: 1px solid var(--th-rule-soft);
+    border-radius: 6px;
+    background: var(--th-surface);
+    touch-action: pan-y pinch-zoom;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel.is-collapsed {
+    height: 44px;
+    background: none;
+    border: 0;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel[inert],
+  body.archive-trial.archive-rebuild #archive-wheel::before,
+  body.archive-trial.archive-rebuild #archive-wheel::after,
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__trial-arc,
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__toggle-icon,
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__arc-label,
+  body.archive-trial.archive-rebuild #archive-wheel.is-collapsed .archive-wheel__rail,
+  body.archive-trial.archive-rebuild #archive-wheel.is-collapsed .archive-wheel__step-controls {
+    display: none;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__portrait-label { display: inline; }
+  body.archive-trial.archive-rebuild #archive-wheel [data-wheel-toggle],
+  body.archive-trial.archive-rebuild #archive-wheel [data-wheel-step] {
+    position: static;
+    transform: none;
+    width: auto;
+    height: 44px;
+    min-width: 68px;
+    padding: 0 12px;
+    justify-content: center;
+    opacity: 1;
+    pointer-events: auto;
+    color: var(--th-text);
+    font-family: var(--th-font-mono);
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: .1em;
+    line-height: 1.2;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__quiet-open,
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__quiet-close {
+    font-family:var(--th-font-mono); font-size:11px; font-weight:400; letter-spacing:.1em;
+    text-transform:uppercase; color:inherit; line-height:1.2;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel.is-collapsed [data-wheel-toggle] {
+    grid-column: 2;
+    justify-self: end;
+    width: auto;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    color: var(--th-ink);
+  }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__step-controls {
+    position: static;
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+    padding-inline-end: 4px;
+    width: auto;
+    height: auto;
+    transform: none;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel [data-wheel-step][aria-disabled="true"] {
+    color: var(--th-muted);
+    opacity: .65;
+    cursor: default;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__rail {
+    grid-column: 1 / -1;
+    position: relative;
+    inset: auto;
+    height: auto;
+    border-top: 1px solid var(--th-rule-soft);
+    touch-action: pan-y pinch-zoom;
+    overflow-x: clip;
+    overflow-y: visible;
+    min-width: 0;
+    max-width: 100%;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__rail::-webkit-scrollbar,
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__item::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__item:not(.is-selected) { display: none; }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__item.is-selected {
+    inset: 0;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    grid-template-areas: 'title title title' 'year artist details';
+    align-content: center;
+    gap: 2px 9px;
+    padding: 2px 12px;
+    color: var(--th-ink);
+    touch-action: pan-y pinch-zoom;
+    overflow-x: clip;
+    overflow-y: visible;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__title {
+    font-family: var(--th-font-sans);
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 1.12;
+    color: var(--th-ink-strong);
+    text-transform: none;
+    white-space: normal;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel[data-clean-trial="true"]:not(.is-collapsed) .archive-wheel__item.is-selected .archive-wheel__title > .line-action__word {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    transform: none;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__year,
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__artist {
+    display: block;
+    font-family: var(--th-font-mono);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.25;
+    color: var(--th-muted);
+  }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__year { color: #7fb9c3; }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__year { color: #98d4de; }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__artist { color: #a8bbc0; }
+  body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__details {
+    grid-area: details;
+    padding-inline-start: 6px;
+    color: var(--th-accent);
+    font-family: var(--th-font-sans);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.2;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel [data-wheel-empty]:not([hidden]) {
+    margin: 0;
+    padding: 12px;
+    color: var(--th-muted);
+    font-family: var(--th-font-sans);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.4;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel button:not([data-wheel-toggle]):focus-visible {
+    outline: 2px solid var(--th-accent);
+    outline-offset: -3px;
+  }
+}
