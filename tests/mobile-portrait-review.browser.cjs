@@ -108,4 +108,3 @@ async function mobile(p,id,w,h){
  console.log('PASS desktop 1440x900 geometry+font+color unchanged');
  }finally{fs.writeFileSync(path.join(root,'result.json'),JSON.stringify(out,null,2));await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
-
