@@ -117,7 +117,7 @@
   }
   body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__item.is-selected .archive-wheel__title {
     font-family: var(--th-font-sans);
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 400;
     line-height: 1.12;
     color: var(--th-ink-strong);
@@ -136,7 +136,7 @@
   body.archive-trial.archive-rebuild #archive-wheel .archive-wheel__artist {
     display: block;
     font-family: var(--th-font-mono);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 400;
     line-height: 1.25;
     color: var(--th-muted);
@@ -149,7 +149,7 @@
     padding-inline-start: 6px;
     color: var(--th-accent);
     font-family: var(--th-font-sans);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 400;
     line-height: 1.2;
     text-decoration: underline;
@@ -181,7 +181,7 @@
   }
   body.archive-trial.archive-rebuild #archive-wheel.is-collapsed .archive-wheel__quiet-open {
     color: inherit;
-    font: 400 13px/1.2 var(--th-font-sans);
+    font: 400 12px/1.2 var(--th-font-sans);
     letter-spacing: .05em;
   }
   body.archive-trial.archive-rebuild:has(#trial-detail:not([hidden])) #archive-wheel {
