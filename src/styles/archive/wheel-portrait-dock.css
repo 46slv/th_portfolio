@@ -169,3 +169,28 @@
     outline-offset: -3px;
   }
 }
+
+@media (max-width: 600px) and (orientation: portrait) {
+  body.archive-trial.archive-rebuild #archive-wheel.is-collapsed [data-wheel-toggle] {
+    background: var(--th-control);
+    color: var(--th-ink-strong);
+    border: 1px solid var(--th-accent);
+    border-radius: 4px;
+    min-width: 138px;
+    padding-inline: 14px;
+  }
+  body.archive-trial.archive-rebuild #archive-wheel.is-collapsed .archive-wheel__quiet-open {
+    color: inherit;
+    font: 400 13px/1.2 var(--th-font-sans);
+    letter-spacing: .05em;
+  }
+  body.archive-trial.archive-rebuild:has(#trial-detail:not([hidden])) #archive-wheel {
+    opacity: 0 !important;
+  }
+  body.archive-trial.archive-rebuild:has(#trial-detail:not([hidden])) #archive-wheel,
+  body.archive-trial.archive-rebuild:has(#trial-detail:not([hidden])) #archive-wheel * {
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+
+}

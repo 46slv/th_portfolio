@@ -44,6 +44,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
           <DrawerTrigger class="trial-disclosure trial-audio-launcher" data-trial-panel="audio" controls="trial-audio" aria-label="Setting: Audio & Space"><span class="line-action"><HudIcon name="setting" /><span class="line-action__word">Setting</span></span><span class="trial-audio-status" aria-live="polite" data-preview-audio-status></span></DrawerTrigger>
           <section id="trial-audio" class="trial-drawer" aria-labelledby="trial-audio-title" hidden>
             <div class="trial-audio-heading"><h2 id="trial-audio-title"><HudIcon name="setting" />Audio &amp; Space</h2><button type="button" class="trial-audio-close line-action" aria-label="Close audio controls"><HudIcon name="close" /><span class="line-action__word">Close</span></button></div>
+            <div class="th-mobile-archive-summary" aria-label="Archive information">
+              <div><strong>{corpus.total} works</strong> · {corpus.yearRange} · {corpus.tagCount} tags</div>
+              <div>Signal <strong data-mobile-archive-audio-state>STANDBY</strong> · <span data-mobile-archive-audio-time>00:00 / 00:00</span></div>
+            </div>
             <AudioHud preview />
           </section>
           <DrawerTrigger class="trial-disclosure line-action" data-trial-panel="tag" controls="trial-tag"><HudIcon name="tag" /><span class="line-action__word">Tag</span><span class="trial-filter-value" data-trial-filter-value aria-hidden="true" hidden></span></DrawerTrigger>

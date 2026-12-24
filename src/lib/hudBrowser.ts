@@ -41,6 +41,8 @@ export function bootArchiveHud() {
   const selLink = text('[data-hud-sel-link]');
   const audioStateEl = text('[data-hud-audio-state]');
   const audioTimeEl = text('[data-hud-audio-time]');
+  const mobileAudioStateEl = document.querySelector<HTMLElement>('[data-mobile-archive-audio-state]');
+  const mobileAudioTimeEl = document.querySelector<HTMLElement>('[data-mobile-archive-audio-time]');
   const meterEl = text('[data-hud-meter]');
   const modeLabelEl = text('[data-hud-mode]');
   const positionEl = text('[data-hud-position]');
@@ -215,6 +217,7 @@ export function bootArchiveHud() {
       failed: status === 'retry',
     });
     setText(audioStateEl, label);
+    setText(mobileAudioStateEl, label);
     if (audioStateEl) audioStateEl.dataset.state = label;
     if (signalEl) {
       signalEl.dataset.state = label;
@@ -222,6 +225,7 @@ export function bootArchiveHud() {
       signalEl.dataset.duration = readout.duration.toFixed(2);
     }
     setText(audioTimeEl, `${formatClock(readout.elapsed)} / ${formatClock(readout.duration)}`);
+    setText(mobileAudioTimeEl, audioTimeEl?.textContent ?? '00:00 / 00:00');
     if (readout.playing && !archiveClock.stopped) {
       if (!meterFrame && !document.hidden) meterFrame = requestAnimationFrame(meterTick);
     } else {
